@@ -17,6 +17,9 @@ namespace EachOneCoin.Gameplay.UI
         [SerializeField] private Image[] difficultyOptionAccentBars = new Image[3];
         [SerializeField] private TMP_Text[] difficultyOptionLabels = new TMP_Text[3];
         [SerializeField] private TMP_Text difficultyTacticTipText;
+        [SerializeField] private TMP_Text mapDifficultyText;
+        [SerializeField] private TMP_Text mapGameplayTagText;
+        [SerializeField] private TMP_Text mapTacticTipText;
 
         public RectTransform StageBox => stageBox;
         public BootProportionalStageFitter StageFitter => stageFitter;
@@ -28,5 +31,8 @@ namespace EachOneCoin.Gameplay.UI
         public Image[] DifficultyOptionAccentBars => difficultyOptionAccentBars;
         public TMP_Text[] DifficultyOptionLabels => difficultyOptionLabels;
         public TMP_Text DifficultyTacticTipText => difficultyTacticTipText;
+        public TMP_Text MapDifficultyText => mapDifficultyText;
+        public TMP_Text MapGameplayTagText => mapGameplayTagText;
+        public TMP_Text MapTacticTipText => mapTacticTipText;
     }
 }

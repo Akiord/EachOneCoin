@@ -476,6 +476,25 @@ namespace EachOneCoin.Editor
             return AssetDatabase.LoadAssetAtPath<GameObject>(BlueprintPreviewPrefabPath);
         }
 
+        private static void CreateMapGuidance(SerializedObject refsSo, RectTransform stage, TMP_FontAsset bold, TMP_FontAsset regular)
+        {
+            void AddLabel(string field, string name, TMP_FontAsset font, float size, Vector2 position, float width, TextAlignmentOptions alignment)
+            {
+                var label = BootSetupCommon.CreateTmpChild(stage, name, string.Empty, font, size, UiPaperKitCommon.InkSecondary, alignment);
+                AssignUiLayer(label.gameObject);
+                label.enableWordWrapping = false;
+                label.overflowMode = TextOverflowModes.Ellipsis;
+                label.richText = false;
+                UiPaperKitCommon.CenterRect(label.rectTransform, position, new Vector2(width, 26f));
+                BootSetupCommon.AssignObject(refsSo, field, label);
+            }
+
+            // Leave the original status label centred so it can still show validation errors.
+            AddLabel("mapDifficultyText", "MapDifficulty", bold, 15f, new Vector2(-408f, -310f), 80f, TextAlignmentOptions.MidlineRight);
+            AddLabel("mapGameplayTagText", "MapGameplayTag", bold, 15f, new Vector2(-144f, -310f), 120f, TextAlignmentOptions.MidlineLeft);
+            AddLabel("mapTacticTipText", "MapTacticTip", regular, 16f, new Vector2(-286f, -341f), 560f, TextAlignmentOptions.Center);
+        }
+
         private static void ApplySinglePlayerPanelInternal()
         {
             if (!File.Exists(SinglePlayerPanelPath))
@@ -866,6 +885,7 @@ namespace EachOneCoin.Editor
                 BootSetupCommon.AssignArray(refsSo, "difficultyOptionAccentBars", optionBars);
                 BootSetupCommon.AssignArray(refsSo, "difficultyOptionLabels", optionLabels);
                 BootSetupCommon.AssignObject(refsSo, "difficultyTacticTipText", tacticTip);
+                CreateMapGuidance(refsSo, stageRt, boldFont, regularFont);
                 refsSo.ApplyModifiedPropertiesWithoutUndo();
                 EditorUtility.SetDirty(refs);
 

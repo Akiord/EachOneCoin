@@ -14,6 +14,9 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   mapId: ochre-quarry
   displayName: "\u8D6D\u77F3\u91C7\u573A"
+  recommendedDifficulty: 3
+  gameplayTag: "\u9AD8\u4F4E\u5DEE"
+  tacticTip: "\u63D0\u524D\u89C4\u5212\u4E0A\u4E0B\u5761\u8DEF\u7EBF\uFF0C\u51CF\u5C11\u65E0\u6548\u7ED5\u884C\u3002"
   codexImage: {fileID: 0}
   backgroundMusic: {fileID: 11400000, guid: 4c445d5c3ce6a0b4e88cd2300c133aa9, type: 2}
   countdownMusic: {fileID: 0}

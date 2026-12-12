@@ -173,6 +173,7 @@ public sealed class SinglePlayerMenuUI : MonoBehaviour
 
         if ((hasCatalogMaps || selected != null) && !ArenaMapValidator.TryValidate(selected, out string err))
         {
+            RefreshMapGuidance(null);
             if (statusText != null) statusText.text = "无法开始：" + err;
             Debug.LogWarning("无法开始：" + err, selected);
             return;
@@ -277,6 +278,7 @@ public sealed class SinglePlayerMenuUI : MonoBehaviour
             }
         }
 
+        RefreshMapGuidance(selected);
         if (paperRefs != null && paperRefs.BlueprintView != null)
         {
             if (!hasRenderedBlueprint || !ReferenceEquals(lastRenderedBlueprintMap, selected))
@@ -288,6 +290,26 @@ public sealed class SinglePlayerMenuUI : MonoBehaviour
         }
 
         RefreshDifficultyOptions();
+    }
+
+    private void RefreshMapGuidance(ArenaMapDefinition map)
+    {
+        if (paperRefs == null) return;
+        var label = paperRefs.MapDifficultyText;
+        if (label != null)
+        {
+            switch (map != null ? map.RecommendedDifficulty : ArenaMapDifficulty.Unspecified)
+            {
+                case ArenaMapDifficulty.Beginner: label.text = "入门"; label.color = EasyAccentColor; break;
+                case ArenaMapDifficulty.Normal: label.text = "普通"; label.color = NormalAccentColor; break;
+                case ArenaMapDifficulty.Advanced: label.text = "进阶"; label.color = HardAccentColor; break;
+                default: label.text = string.Empty; break;
+            }
+        }
+        if (paperRefs.MapGameplayTagText != null)
+            paperRefs.MapGameplayTagText.text = map != null ? map.GameplayTag : string.Empty;
+        if (paperRefs.MapTacticTipText != null)
+            paperRefs.MapTacticTipText.text = map != null ? map.TacticTip : string.Empty;
     }
 
     private void RefreshDifficultyOptions()

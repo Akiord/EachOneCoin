@@ -6,7 +6,7 @@ using UnityEngine;
 
 namespace EachOneCoin.Gameplay
 {
-    // Coins come only from the fixed gold mines. One mine at a time delivers two coins on a fixed timetable,
+    // One fixed mine at a time delivers the configured number of coins on a fixed timetable,
     // and every delivery is announced by warning markers one and a half seconds in advance.
     public sealed class CoinSpawner : MonoBehaviour
     {
@@ -37,7 +37,8 @@ namespace EachOneCoin.Gameplay
         private static readonly Color PulseMineColor = new Color(1f, 0.93f, 0.35f);
         private const int MinRadius = 2;
         private const int MaxRadius = 5;
-        private const int MinDispersion = 2;
+        private readonly int[] minePatternRotations = new int[MineNames.Length];
+        private Func<GridPosition, bool> isSafeCell;
         private MatchCoordinator match;
         private double elapsed, duration;
         private int nextWarning, nextSpawn, lastMineIndex = -1;
@@ -69,6 +70,9 @@ namespace EachOneCoin.Gameplay
             for (int i = 0; i < count; i++) connectedRevision[i] = uint.MaxValue;
             duration = match.Model.RemainingTime;
             elapsed = 0d; nextWarning = 0; nextSpawn = 0; lastMineIndex = -1;
+            isSafeCell = IsSafe;
+            if (!match.IsReplay && !match.IsTutorial && (!match.IsNetworkMovementTest || NetworkServer.active))
+                for (int i = 0; i < minePatternRotations.Length; i++) minePatternRotations[i] = UnityEngine.Random.Range(0, 4);
             var shader = Shader.Find("Universal Render Pipeline/Lit");
             if (shader == null) shader = Shader.Find("Standard");
             mineMaterial = new Material(shader);
@@ -309,10 +313,7 @@ namespace EachOneCoin.Gameplay
                 int count = PickCells(order[i], picked);
                 if (count == 0) continue;
                 if (chosenCells == null || count > chosenCells.Length) { chosenMine = order[i]; chosenCells = picked.ToArray(); }
-                if (count < coinsPerEvent) continue;
-                chosenMine = order[i];
-                chosenCells = picked.ToArray();
-                break;
+                if (count == coinsPerEvent) break;
             }
             if (chosenMine < 0)
             {
@@ -320,6 +321,9 @@ namespace EachOneCoin.Gameplay
                 return null;
             }
             lastMineIndex = chosenMine;
+            // A warning reserves the entire delivery. Neither probing another mine
+            // nor spawning an already announced event consumes another turn.
+            minePatternRotations[chosenMine] = (minePatternRotations[chosenMine] + 1) & 3;
             var coinEvent = new CoinEvent { Index = index, MineIndex = chosenMine, Cells = chosenCells };
             if (!withMarkers) return coinEvent;
             coinEvent.Markers = new GameObject[chosenCells.Length];
@@ -345,40 +349,17 @@ namespace EachOneCoin.Gameplay
             return mineOrder.ToArray();
         }
 
-        // Prefers two separated cells in different quadrants, then two non-neighbouring cells, then a single cell.
         private int PickCells(int mineIndex, List<GridPosition> output)
         {
-            output.Clear();
             var origin = match.Model.Mines[mineIndex];
+            int rotation = minePatternRotations[mineIndex];
             candidates.Clear();
-            for (int radius = MinRadius; radius <= MaxRadius; radius++)
-                for (int dx = -radius; dx <= radius; dx++)
-                {
-                    int dy = radius - Math.Abs(dx);
-                    var a = new GridPosition(origin.X + dx, origin.Y + dy);
-                    if (IsSafe(a)) candidates.Add(a);
-                    if (dy == 0) continue;
-                    var b = new GridPosition(origin.X + dx, origin.Y - dy);
-                    if (IsSafe(b)) candidates.Add(b);
-                }
-            for (int pass = 0; pass < 2; pass++)
-            {
-                for (int i = 0; i < candidates.Count; i++)
-                    for (int j = i + 1; j < candidates.Count; j++)
-                    {
-                        bool spread = pass == 0
-                            ? CoinSpawnPolicy.AreDispersed(origin, candidates[i], candidates[j], MinDispersion)
-                            : CoinSpawnPolicy.IsApart(candidates[i], candidates[j], MinDispersion);
-                        if (!spread) continue;
-                        output.Add(candidates[i]);
-                        output.Add(candidates[j]);
-                        if (coinsPerEvent > 2) CoinSpawnPolicy.FillAdditionalCells(candidates, output, coinsPerEvent, MinDispersion);
-                        return output.Count;
-                    }
-            }
-            if (candidates.Count == 0) return 0;
-            output.Add(candidates[0]);
-            if (coinsPerEvent > 2) CoinSpawnPolicy.FillAdditionalCells(candidates, output, coinsPerEvent, MinDispersion);
+            CoinSpawnPolicy.AddSafeRing(origin, MinRadius, rotation, isSafeCell, candidates);
+            // Cells on the same ring are never direct neighbours.
+            if (candidates.Count < coinsPerEvent)
+                for (int radius = MinRadius + 1; radius <= MaxRadius; radius++)
+                    CoinSpawnPolicy.AddSafeRing(origin, radius, rotation, isSafeCell, candidates);
+            CoinSpawnPolicy.SelectDispersedCells(origin, coinsPerEvent, rotation, candidates, output);
             return output.Count;
         }
 

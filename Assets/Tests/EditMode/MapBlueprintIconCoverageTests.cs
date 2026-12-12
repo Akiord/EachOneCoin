@@ -14,6 +14,7 @@ namespace EachOneCoin.Tests.EditMode
     {
         private const string IconCatalogAssetPath = "Assets/Data/Maps/ArenaMapBlueprintIconCatalog.asset";
         private const string MapCatalogAssetPath = "Assets/Data/Maps/ArenaMapCatalog.asset";
+        private const int ShippedMapCount = 8;
         private const string BoardPiecesFolder = "Assets/Data/Maps/BoardPieces";
         private const string BlueprintPreviewPrefabPath = "Assets/Prefabs/UI/Common/MapBlueprintPreview.prefab";
         private const string SinglePlayerPrefabPath = "Assets/Prefabs/UI/Boot/SinglePlayerPanel.prefab";
@@ -376,7 +377,7 @@ namespace EachOneCoin.Tests.EditMode
         }
 
         [Test]
-        public void IconCatalogAnd7ArenaMaps_WhenAssetsExist_HaveFullCoverageAndZeroFallback()
+        public void IconCatalogAndArenaMaps_WhenAssetsExist_HaveFullCoverageAndZeroFallback()
         {
             Type iconCatalogType = ResolveRuntimeType("EachOneCoin.Gameplay.ArenaMapBlueprintIconCatalog");
             ScriptableObject iconCatalog = AssetDatabase.LoadAssetAtPath(IconCatalogAssetPath, iconCatalogType) as ScriptableObject;
@@ -438,7 +439,7 @@ namespace EachOneCoin.Tests.EditMode
             Assert.That(mapCatalog, Is.Not.Null, MapCatalogAssetPath);
             Array maps = mapCatalogType.GetProperty("Maps", BindingFlags.Public | BindingFlags.Instance).GetValue(mapCatalog) as Array;
             Assert.That(maps, Is.Not.Null);
-            Assert.That(maps.Length, Is.EqualTo(7), "ArenaMapCatalog 实机地图数量应为 7");
+            Assert.That(maps.Length, Is.EqualTo(ShippedMapCount), "正式地图数量与目录不符");
 
             MethodInfo buildMethod = layoutType.GetMethod("Build", BindingFlags.Public | BindingFlags.Static);
             for (int m = 0; m < maps.Length; m++)
@@ -607,7 +608,7 @@ namespace EachOneCoin.Tests.EditMode
 
             Array maps = mapCatalogType.GetProperty("Maps", BindingFlags.Public | BindingFlags.Instance).GetValue(mapCatalog) as Array;
             Assert.That(maps, Is.Not.Null);
-            Assert.That(maps.Length, Is.EqualTo(7));
+            Assert.That(maps.Length, Is.EqualTo(ShippedMapCount));
 
             MethodInfo bindSheetFrame = blueprintViewType.GetMethod("BindSheetFrame", BindingFlags.Public | BindingFlags.Instance);
             MethodInfo renderMethod = blueprintViewType.GetMethod("Render", BindingFlags.Public | BindingFlags.Instance);
@@ -689,9 +690,9 @@ namespace EachOneCoin.Tests.EditMode
                     Assert.That(activeLabels, Is.EqualTo(count), mapAsset.name + " 激活图例标签数应与图例数量一致");
                 }
 
-                Assert.That(saw3Cols, Is.True, "7 张实机地图中应覆盖 3 列图例档位");
-                Assert.That(saw4Cols, Is.True, "7 张实机地图中应覆盖 4 列图例档位");
-                Assert.That(saw5Cols, Is.True, "7 张实机地图中应覆盖 5 列图例档位");
+                Assert.That(saw3Cols, Is.True, "正式地图中应覆盖 3 列图例档位");
+                Assert.That(saw4Cols, Is.True, "正式地图中应覆盖 4 列图例档位");
+                Assert.That(saw5Cols, Is.True, "正式地图中应覆盖 5 列图例档位");
             }
             finally
             {

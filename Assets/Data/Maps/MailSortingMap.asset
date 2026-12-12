@@ -14,6 +14,9 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   mapId: mail-sorting-station
   displayName: "\u90AE\u888B\u5206\u62E3\u7AD9"
+  recommendedDifficulty: 1
+  gameplayTag: "\u5FEB\u901F\u4EA4\u950B"
+  tacticTip: "\u5730\u56FE\u7D27\u51D1\uFF0C\u4FDD\u7559\u4F53\u529B\u5E94\u5BF9\u7A81\u7136\u51FA\u73B0\u7684\u5BF9\u624B\u3002"
   codexImage: {fileID: 0}
   backgroundMusic: {fileID: 11400000, guid: 4c445d5c3ce6a0b4e88cd2300c133aa9, type: 2}
   countdownMusic: {fileID: 0}

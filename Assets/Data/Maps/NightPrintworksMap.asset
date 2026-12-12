@@ -14,6 +14,9 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   mapId: night-printworks
   displayName: "\u591C\u73ED\u5370\u5382"
+  recommendedDifficulty: 2
+  gameplayTag: "\u7ED5\u884C\u62E6\u622A"
+  tacticTip: "\u5229\u7528\u5899\u4F53\u8C03\u6574\u8DEF\u7EBF\uFF0C\u5728\u5BF9\u624B\u8F6C\u5F2F\u65F6\u62A2\u5360\u5148\u673A\u3002"
   codexImage: {fileID: 0}
   backgroundMusic: {fileID: 11400000, guid: 4c445d5c3ce6a0b4e88cd2300c133aa9, type: 2}
   countdownMusic: {fileID: 0}

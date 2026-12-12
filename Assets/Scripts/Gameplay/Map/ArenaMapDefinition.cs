@@ -57,11 +57,22 @@ namespace EachOneCoin.Gameplay
         public Vector3 travel;
     }
 
+    public enum ArenaMapDifficulty
+    {
+        [InspectorName("未设置")] Unspecified,
+        [InspectorName("入门")] Beginner,
+        [InspectorName("普通")] Normal,
+        [InspectorName("进阶")] Advanced
+    }
+
     [CreateAssetMenu(menuName = "EachOneCoin/Map/Arena Map", fileName = "ArenaMap")]
     public sealed class ArenaMapDefinition : ScriptableObject
     {
         [SerializeField] private string mapId;
         [SerializeField] private string displayName;
+        [SerializeField] private ArenaMapDifficulty recommendedDifficulty;
+        [SerializeField] private string gameplayTag;
+        [SerializeField, TextArea(1, 3)] private string tacticTip;
         [SerializeField] private Sprite codexImage;
         [SerializeField, Tooltip("Legacy match music, used when Match Music is not set.")] private AudioDefinition backgroundMusic;
         [SerializeField, Tooltip("Played once when the start countdown appears.")] private AudioDefinition countdownMusic;
@@ -91,6 +102,9 @@ namespace EachOneCoin.Gameplay
 
         public string MapId => mapId;
         public string DisplayName => displayName;
+        public ArenaMapDifficulty RecommendedDifficulty => recommendedDifficulty;
+        public string GameplayTag => gameplayTag;
+        public string TacticTip => tacticTip;
         public Sprite CodexImage => codexImage;
         public AudioDefinition BackgroundMusic => backgroundMusic;
         public AudioDefinition CountdownMusic => countdownMusic;

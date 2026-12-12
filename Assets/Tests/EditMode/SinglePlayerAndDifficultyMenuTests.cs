@@ -269,6 +269,48 @@ namespace EachOneCoin.Tests
         }
 
         [Test]
+        public void SinglePlayerMenu_GuidanceFollowsMapWithoutChangingMatchSettings()
+        {
+            var type = Type.GetType("SinglePlayerMenuUI, Assembly-CSharp", true);
+            var menu = Track(new GameObject("Guidance test")).AddComponent(type);
+            var panel = Track(UnityEngine.Object.Instantiate(
+                AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/UI/Boot/SinglePlayerPanel.prefab")));
+            var refs = panel.GetComponent(Type.GetType("EachOneCoin.Gameplay.UI.SinglePlayerPaperViewRefs, Assembly-CSharp", true));
+            var fields = new SerializedObject(refs);
+            string Text(string field) => GetTmpText((Component)fields.FindProperty(field).objectReferenceValue);
+            var data = new SerializedObject(menu);
+            data.FindProperty("panel").objectReferenceValue = panel;
+            data.ApplyModifiedPropertiesWithoutUndo();
+            var catalog = AssetDatabase.LoadAssetAtPath<ScriptableObject>(MapCatalogPath);
+            var maps = (Array)catalog.GetType().GetProperty("Maps").GetValue(catalog);
+            var difficulty = panel.GetComponent(Type.GetType("MatchDifficultyDropdownView, Assembly-CSharp", true));
+            var getSettings = difficulty.GetType().GetMethod("GetSettings");
+            var init = type.GetMethod("Initialize");
+            init.Invoke(menu, new object[] { null, catalog });
+            var initial = getSettings.Invoke(difficulty, null);
+            var levels = new[] { "", "入门", "普通", "进阶" };
+            foreach (ScriptableObject map in maps)
+            {
+                var source = new SerializedObject(map);
+                int level = source.FindProperty("recommendedDifficulty").enumValueIndex;
+                Assert.That(level, Is.InRange(1, 3), map.name);
+                Assert.That(Text("mapDifficultyText"), Is.EqualTo(levels[level]));
+                foreach (var pair in new[] { ("mapGameplayTagText", "gameplayTag"), ("mapTacticTipText", "tacticTip") })
+                {
+                    var expected = source.FindProperty(pair.Item2).stringValue;
+                    Assert.That(expected, Is.Not.Empty, map.name);
+                    Assert.That(Text(pair.Item1), Is.EqualTo(expected), map.name);
+                }
+                Assert.That(getSettings.Invoke(difficulty, null), Is.EqualTo(initial));
+                type.GetMethod("NextMap").Invoke(menu, null);
+            }
+            init.Invoke(menu, new object[] { null, null });
+            Assert.That(Text("mapDifficultyText"), Is.Empty);
+            Assert.That(Text("mapGameplayTagText"), Is.Empty);
+            Assert.That(Text("mapTacticTipText"), Is.Empty);
+        }
+
+        [Test]
         public void SinglePlayerMenu_SelectedMap_UsesFirstMapOrNull()
         {
             Type spMenuType = Type.GetType("SinglePlayerMenuUI, Assembly-CSharp", true);
