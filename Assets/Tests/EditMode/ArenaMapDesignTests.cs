@@ -6,6 +6,64 @@ using NUnit.Framework;
 using UnityEditor;
 using UnityEngine;
 
+public class TutorialMapDesignTests
+{
+    [Test]
+    public void FirstPage_LessonsAreReachableAndShortcutIsShorterThanDetour()
+    {
+        var map = AssetDatabase.LoadAssetAtPath<ScriptableObject>("Assets/Data/Maps/TutorialMap.asset");
+        var lesson = new SerializedObject(AssetDatabase.LoadAssetAtPath<ScriptableObject>("Assets/Data/Tutorial/TutorialLessonConfig.asset"));
+        var validator = Type.GetType("EachOneCoin.Gameplay.ArenaMapValidator, Assembly-CSharp", true);
+        object[] args = { map, null };
+        Assert.That(validator.GetMethod("TryValidate").Invoke(null, args), Is.True, args[1] as string);
+        var data = new SerializedObject(map);
+        Assert.That(data.FindProperty("width").intValue, Is.EqualTo(17));
+        Assert.That(data.FindProperty("height").intValue, Is.EqualTo(13));
+        var cells = data.FindProperty("cells");
+        var floor = new HashSet<Vector2Int>();
+        for (int i = 0; i < cells.arraySize; i++)
+        {
+            var terrain = cells.GetArrayElementAtIndex(i).FindPropertyRelative("terrain");
+            if (terrain.enumNames[terrain.enumValueIndex] == "Ground") floor.Add(new Vector2Int(i / 13, i % 13));
+        }
+        var mines = (Vector2Int[])map.GetType().GetProperty("Mines").GetValue(map);
+        floor.ExceptWith(mines);
+        var start = data.FindProperty("spawns").GetArrayElementAtIndex(0).vector2IntValue;
+        var directions = new[] { Vector2Int.up, Vector2Int.right, Vector2Int.down, Vector2Int.left };
+        Dictionary<Vector2Int, int> Explore(Vector2Int origin)
+        {
+            var distance = new Dictionary<Vector2Int, int> { [origin] = 0 };
+            var queue = new Queue<Vector2Int>();
+            queue.Enqueue(origin);
+            while (queue.Count > 0)
+            {
+                var from = queue.Dequeue();
+                foreach (var d in directions)
+                {
+                    var to = from + d;
+                    if (!floor.Contains(to) || distance.ContainsKey(to)) continue;
+                    distance[to] = distance[from] + 1;
+                    queue.Enqueue(to);
+                }
+            }
+            return distance;
+        }
+        var reachable = Explore(start);
+        Vector2Int Anchor(string key) => lesson.FindProperty(key).vector2IntValue;
+        foreach (var key in new[] { "delayedPad", "sprintStart", "sprintExit", "attackStart", "fork", "finish" })
+            Assert.That(reachable.ContainsKey(Anchor(key)), Is.True, key);
+        var lane = lesson.FindProperty("paintLane");
+        for (int i = 0; i < lane.arraySize; i++)
+            Assert.That(reachable.ContainsKey(lane.GetArrayElementAtIndex(i).vector2IntValue), Is.True);
+        var mine = mines[lesson.FindProperty("mineIndex").intValue];
+        foreach (var offset in new[] { new Vector2Int(0, 2), new Vector2Int(1, -1), new Vector2Int(-1, -1) })
+            Assert.That(reachable.ContainsKey(mine + offset), Is.True, "coin landing");
+        var shortcut = Explore(Anchor("fork"))[Anchor("finish")];
+        Assert.That(floor.Remove(new Vector2Int(10, 3)), Is.True);
+        Assert.That(Explore(Anchor("fork"))[Anchor("finish")], Is.GreaterThan(shortcut));
+    }
+}
+
 public class ArenaMapDesignTests
 {
     private const string Folder = "Assets/Data/Maps/";

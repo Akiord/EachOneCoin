@@ -9,6 +9,13 @@ namespace EachOneCoin.Gameplay.Tutorial
         public static bool Pending;
         private static bool attempted;
         public static bool ShouldAutoStart => !attempted && PlayerPrefs.GetInt(CompletedKey, 0) == 0;
+        internal static bool ConsumePending()
+        {
+            bool pending = Pending;
+            Pending = false;
+            return pending;
+        }
+
         public static void Launch()
         {
             if (SceneTransitionOverlay.BlocksGameplay) return;

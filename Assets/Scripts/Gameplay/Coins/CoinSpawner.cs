@@ -139,6 +139,39 @@ namespace EachOneCoin.Gameplay
             if (pending.Count > 0 && (match == null || match.Model == null || match.Model.Status != MatchStatus.Playing)) ClearWarnings();
         }
 
+        // Use one real delivery and freeze the schedule on either side of its warning.
+        public bool BeginTutorialWarning(int mineIndex)
+        {
+            if (match == null || !match.IsTutorial || match.Model.Status != MatchStatus.Playing ||
+                mineIndex < 0 || mineIndex >= minePoints.Length || pending.Count != 0 || slots.Count != 0) return false;
+            minePatternRotations[mineIndex] = 0;
+            var delivery = PrepareEvent(0, true, mineIndex);
+            if (delivery == null) return false;
+            pending.Add(delivery);
+            elapsed = CoinSpawnSchedule.WarningStart(0);
+            nextWarning = 1;
+            nextSpawn = 0;
+            return true;
+        }
+
+        public void AdvanceTutorialWarning(float deltaTime)
+        {
+            if (!match.IsTutorial || pending.Count == 0 || match.IsPaused || deltaTime <= 0f) return;
+            elapsed = Math.Min(CoinSpawnSchedule.EventTime(0), elapsed + deltaTime);
+            if (elapsed < CoinSpawnSchedule.EventTime(0)) return;
+            SpawnEvent(0);
+            nextSpawn = 1;
+        }
+
+        // Called outside TryCollect, whose loop still owns the slots when it raises a pickup.
+        public void ClearTutorialCoins()
+        {
+            if (!match.IsTutorial) return;
+            ClearWarnings();
+            foreach (var slot in slots) if (slot.Coin != null) Destroy(slot.Coin);
+            slots.Clear();
+        }
+
         // Called once after this frame's gameplay, before the match timeout is settled.
         public void AdvanceMatch(float deltaTime)
         {
@@ -212,7 +245,7 @@ namespace EachOneCoin.Gameplay
             mineIndex = -1;
             secondsUntilSpawn = 0f;
             warningActive = false;
-            if (match == null || nextSpawn >= CoinSpawnSchedule.EventCount) return false;
+            if (match == null || nextSpawn >= CoinSpawnSchedule.EventCount || (match.IsTutorial && pending.Count == 0)) return false;
             secondsUntilSpawn = Mathf.Max(0f, (float)(CoinSpawnSchedule.EventTime(nextSpawn) - elapsed));
             for (int i = 0; i < pending.Count; i++)
             {
@@ -303,9 +336,9 @@ namespace EachOneCoin.Gameplay
                 MineCoinsSpawned?.Invoke(coinEvent.MineIndex, coinEvent.Cells.Length);
         }
 
-        private CoinEvent PrepareEvent(int index, bool withMarkers)
+        private CoinEvent PrepareEvent(int index, bool withMarkers, int tutorialMine = -1)
         {
-            var order = BuildMineOrder();
+            var order = tutorialMine >= 0 ? new[] { tutorialMine } : BuildMineOrder();
             int chosenMine = -1;
             GridPosition[] chosenCells = null;
             for (int i = 0; i < order.Length; i++)

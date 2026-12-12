@@ -669,6 +669,7 @@ namespace EachOneCoin.Gameplay
                 switch (evt.Type)
                 {
                     case MatchFeedEventType.CoinSpawned:
+                        if (match != null && match.IsTutorial) break;
                         centerBannerView.ShowCoinsSpawnedPop(ResolveMineName(evt.MineIndex), evt.Value);
                         break;
 
@@ -782,7 +783,8 @@ namespace EachOneCoin.Gameplay
                 for (int i = 0; i < model.Participants.Count; i++)
                 {
                     var participant = model.Participants[i];
-                    if (participant.IsParticipating && participant.Status == ParticipantStatus.Active)
+                    if (participant.IsParticipating && participant.Status == ParticipantStatus.Active &&
+                        (!match.IsTutorial || match.Characters[i].isActiveAndEnabled))
                         visibleMask |= (byte)(1 << i);
                 }
                 minimapView.Refresh(focusSlot, visibleMask, Time.unscaledTime);
@@ -1245,7 +1247,7 @@ namespace EachOneCoin.Gameplay
 
             bool mineRevealed = hasUpcoming && upcomingWarning && upcomingMine >= 0 &&
                 (!lastUpcomingWarning || lastUpcomingMine != upcomingMine);
-            if (!suppressBanner && !resultShown && mineRevealed && centerBannerView != null)
+            if (!suppressBanner && !resultShown && mineRevealed && !match.IsTutorial && centerBannerView != null)
             {
                 centerBannerView.ShowMineWarning(mineName);
             }

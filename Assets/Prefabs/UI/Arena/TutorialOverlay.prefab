@@ -202,6 +202,7 @@ MonoBehaviour:
   promptText: {fileID: 1677055694759371899}
   normalMatchClock: {fileID: 0}
   normalParticipantStrip: {fileID: 0}
+  lesson: {fileID: 11400000, guid: f070ce6df398a5c4ea374830b55b5f9b, type: 2}
 --- !u!1 &3505180355525891953
 GameObject:
   m_ObjectHideFlags: 0

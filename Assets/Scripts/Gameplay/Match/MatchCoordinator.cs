@@ -246,10 +246,9 @@ namespace EachOneCoin.Gameplay
             Replay.ReplaySelection.Pending = null;
             Replay.ReplaySelection.PendingMap = null;
             IsReplay = replay != null;
-            IsTutorial = !IsReplay && Tutorial.TutorialSession.Pending;
-            Tutorial.TutorialSession.Pending = false;
-            if (IsTutorial && tutorialMap != null) mapDefinition = tutorialMap;
             IsNetworkMovementTest = !IsReplay && network != null && Mirror.NetworkClient.active && network.HasSnapshot;
+            IsTutorial = Tutorial.TutorialSession.ConsumePending() && !IsReplay && !IsNetworkMovementTest;
+            if (IsTutorial && tutorialMap != null) mapDefinition = tutorialMap;
             Debug.Log($"[LAN] 竞技场初始化：录像={IsReplay}，客户端活动={Mirror.NetworkClient.active}，房间快照={(network != null && network.HasSnapshot)}，联机对局={IsNetworkMovementTest}。");
             if (!IsReplay && !IsTutorial && !IsNetworkMovementTest && ArenaMapSelection.Selected != null)
             {
@@ -324,7 +323,8 @@ namespace EachOneCoin.Gameplay
             Model = session.CreateMatch(grid.Width, grid.Height, Spawns, InitialHealth, Mathf.Max(0.1f, maxStamina), coinsToWin, durationSeconds);
             MatchDifficultySettings? selectedDifficulty = IsNetworkMovementTest && Mirror.NetworkServer.active
                 ? network.CurrentDifficultySettings
-                : !IsNetworkMovementTest && !IsReplay && !IsTutorial ? MatchDifficultySelection.Selected : null;
+                : IsTutorial ? MatchDifficultySettings.Default
+                : !IsNetworkMovementTest && !IsReplay ? MatchDifficultySelection.Selected : null;
             if (selectedDifficulty.HasValue && selectedDifficulty.Value.IsValid)
             {
                 var settings = selectedDifficulty.Value;
@@ -444,6 +444,7 @@ namespace EachOneCoin.Gameplay
             }
             if (IsTutorial)
             {
+                Rules.ConfigureParticipants(0b0011);
                 Rules.StartMatch();
                 Pause();
                 SceneTransitionOverlay.NotifyArenaInitialized();
@@ -804,8 +805,11 @@ namespace EachOneCoin.Gameplay
             }
             if (!IsTutorial) for (int i = 1; i < Characters.Length && Model.Status == MatchStatus.Playing; i++) npcs.Tick(i, Time.deltaTime);
             for (int i = 0; i < Characters.Length && Model.Status == MatchStatus.Playing; i++) Characters[i].TickAttackKnockback(Time.deltaTime);
-            for (int i = 0; i < Characters.Length && Model.Status == MatchStatus.Playing; i++) Characters[i].TickPaintProgress(Time.deltaTime);
-            if (!IsTutorial)
+            // The practice target can be knocked back, but never paints or collects coins.
+            int painters = IsTutorial ? 1 : Characters.Length;
+            for (int i = 0; i < painters && Model.Status == MatchStatus.Playing; i++) Characters[i].TickPaintProgress(Time.deltaTime);
+            if (IsTutorial) coins.AdvanceTutorialWarning(Time.deltaTime);
+            else
             {
                 coins.AdvanceMatch(Time.deltaTime);
                 Rules.AdvanceTime(Time.deltaTime);
@@ -832,7 +836,7 @@ namespace EachOneCoin.Gameplay
             float bestCorrection = float.PositiveInfinity;
             for (int i = 0; i < Characters.Length; i++)
             {
-                if (i == attacker || Characters[i] == null) continue;
+                if (i == attacker || Characters[i] == null || (IsTutorial && !Characters[i].isActiveAndEnabled)) continue;
                 bool active = IsNetworkMovementTest
                     ? NetworkController != null && NetworkController.IsSlotActive(i) && NetworkController.StatusAt(i) == ParticipantStatus.Active
                     : Model != null && i < Model.Participants.Count && Model.Participants[i].IsParticipating && Model.Participants[i].Status == ParticipantStatus.Active;

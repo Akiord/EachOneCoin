@@ -167,7 +167,7 @@ namespace EachOneCoin.Gameplay
             float knockback = KnockbackDistanceFor(charge);
             for (int target = 0; target < match.Characters.Length; target++)
             {
-                if (target == attacker) continue;
+                if (target == attacker || (match.IsTutorial && !match.Characters[target].isActiveAndEnabled)) continue;
                 if (match.Model.Participants[target].Status != ParticipantStatus.Active || (match.IsNetworkMovementTest && !match.NetworkController.IsSlotActive(target)))
                 {
                     if (match.IsNetworkMovementTest && match.NetworkController.AttackDiagnosticsEnabled)
