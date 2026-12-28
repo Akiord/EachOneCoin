@@ -183,7 +183,9 @@ namespace EachOneCoin.Networking
                     durationSeconds = coordinator.InitialDurationSeconds, mapFingerprint = coordinator.MapDefinition != null ? ArenaMapFingerprint.Compute(coordinator.MapDefinition) : null,
                     paintDifficulty = (byte)settings.paint, coinDifficulty = (byte)settings.coins,
                     healthDifficulty = (byte)settings.health, npcDifficulty = settings.npcDifficulty };
-                if (MatchRulesProtocol.IsValid(rules)) { authoritativeRules = rules; hasAuthoritativeRules = true; }
+                string error = MatchRulesProtocol.ValidationError(rules);
+                if (error == null) { authoritativeRules = rules; hasAuthoritativeRules = true; }
+                else Debug.LogWarning($"[LAN] 房主生成规则失败：{error}。");
             }
             gameUI = FindObjectOfType<ArenaGameUI>();
             var patrols = new List<LinearPatrolObstacle>();
@@ -195,6 +197,7 @@ namespace EachOneCoin.Networking
             }
             patrolObstacles = patrols.ToArray();
             spikeTraps = spikes.ToArray();
+            if (NetworkServer.active) manager.OnHostRulesInitialized(this);
         }
 
         public bool TryGetAuthoritativeRules(out MatchRulesMessage rules)
@@ -205,15 +208,21 @@ namespace EachOneCoin.Networking
 
         public bool ReceiveAuthoritativeRules(MatchRulesMessage rules)
         {
-            if (!MatchRulesProtocol.IsValid(rules)) { Debug.LogWarning("[LAN] 房主规则或协议版本无效。"); return false; }
+            string error = MatchRulesProtocol.ValidationError(rules);
+            if (error != null) { Debug.LogWarning($"[LAN] 客户端收到无效规则：{error}。"); return false; }
             if (match == null || match.MapDefinition == null) { Debug.LogWarning("[LAN] 客户端对局或地图未初始化。"); return false; }
-            if (!string.Equals(rules.mapFingerprint, ArenaMapFingerprint.Compute(match.MapDefinition), System.StringComparison.Ordinal))
-            { Debug.LogWarning("[LAN] 房主与客户端地图指纹不一致。"); return false; }
+            string localFingerprint = ArenaMapFingerprint.Compute(match.MapDefinition);
+            if (!string.Equals(rules.mapFingerprint, localFingerprint, System.StringComparison.Ordinal))
+            {
+                Debug.LogWarning($"[LAN] mapFingerprint 不匹配：客户端={localFingerprint}，房主={rules.mapFingerprint}。");
+                return false;
+            }
             if (hasAuthoritativeRules)
-                return authoritativeRules.protocolVersion == rules.protocolVersion && authoritativeRules.coinsToWin == rules.coinsToWin &&
-                    authoritativeRules.durationSeconds == rules.durationSeconds && authoritativeRules.mapFingerprint == rules.mapFingerprint &&
-                    authoritativeRules.paintDifficulty == rules.paintDifficulty && authoritativeRules.coinDifficulty == rules.coinDifficulty &&
-                    authoritativeRules.healthDifficulty == rules.healthDifficulty && authoritativeRules.npcDifficulty == rules.npcDifficulty;
+            {
+                error = MatchRulesProtocol.ConfirmationError(authoritativeRules, MatchRulesProtocol.Acknowledge(rules));
+                if (error != null) Debug.LogWarning($"[LAN] 重复下发的规则与已接收规则不一致：{error}。");
+                return error == null;
+            }
             var settings = new MatchDifficultySettings { paint = (PaintDifficulty)rules.paintDifficulty, coins = (CoinDifficulty)rules.coinDifficulty,
                 health = (HealthDifficulty)rules.healthDifficulty, npcDifficulty = rules.npcDifficulty };
             if (NetworkServer.active || started || !match.ApplyAuthoritativeRulesBeforeStart(rules.coinsToWin, rules.durationSeconds) ||

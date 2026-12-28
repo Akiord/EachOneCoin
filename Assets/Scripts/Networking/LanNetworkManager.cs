@@ -49,6 +49,7 @@ namespace EachOneCoin.Networking
         public System.Action<string> CaptureReplaySender() => replayTransfer != null ? replayTransfer.CaptureSendCallback() : null;
         public RoomSnapshot Snapshot { get; private set; }
         public bool HasSnapshot { get; private set; }
+        private string ruleFailureStatus;
         public string Status { get; private set; } = "未连接";
         public int AppearanceCatalogCount { get; private set; } = RoomState.DefaultAppearanceCount;
         public byte LocalPreferredAppearanceIndex { get; private set; }
@@ -66,6 +67,8 @@ namespace EachOneCoin.Networking
         private readonly HashSet<int> revealReady = new HashSet<int>();
         private bool revealStarted;
         private double revealScheduledTime;
+        private readonly MovementReadyQueue earlyReady = new MovementReadyQueue();
+        private NetworkMatchController hostRulesController;
         private readonly MatchRulesHandshake pendingRules = new MatchRulesHandshake();
         private readonly HashSet<int> reconnecting = new HashSet<int>();
         private readonly HashSet<int> voluntaryLeaving = new HashSet<int>();
@@ -299,6 +302,7 @@ namespace EachOneCoin.Networking
         {
             if (leaving) return;
             leaving = true;
+            ClearRuleHandshake();
             ClearRecoverySession();
             if (NetworkServer.active && NetworkClient.active)
             {
@@ -346,9 +350,10 @@ namespace EachOneCoin.Networking
             revealReady.Clear();
             returnedConnections.Clear();
             voluntaryLeaving.Clear();
-            pendingRules.Clear();
+            ClearRuleHandshake();
             reconnecting.Clear();
-            Status = "已退出房间";
+            Status = ruleFailureStatus ?? "已退出房间";
+            ruleFailureStatus = null;
         }
 
         public void SetNpcFill(bool enabled)
@@ -444,7 +449,7 @@ namespace EachOneCoin.Networking
                 int slot = ServerSlot(conn.connectionId);
                 if (room == null || slot < 0 || slot == room.HostSlot) return;
                 voluntaryLeaving.Add(conn.connectionId);
-                movementReady.Remove(conn.connectionId); pendingRules.Remove(conn.connectionId); reconnecting.Remove(conn.connectionId);
+                movementReady.Remove(conn.connectionId); RemoveRuleHandshake(conn.connectionId); reconnecting.Remove(conn.connectionId);
                 var controller = FindObjectOfType<NetworkMatchController>();
                 if (controller != null) controller.RemovePlayer(slot);
                 room.Remove(conn.connectionId);
@@ -512,7 +517,7 @@ namespace EachOneCoin.Networking
             NetworkClient.RegisterHandler<ResumeComplete>(_ =>
             {
                 var controller = FindObjectOfType<NetworkMatchController>();
-                if (controller == null || !controller.HasAuthoritativeRules) { RejectLocalRules(); return; }
+                if (controller == null || !controller.HasAuthoritativeRules) { RejectLocalRules("重连完成时缺少房主规则"); return; }
                 ClientResuming = false; IsReconnectAttempt = false; Status = "已恢复对局";
             });
             NetworkClient.RegisterHandler<ResumeRejected>(_ => OnAuthenticationRejected(2));
@@ -523,13 +528,11 @@ namespace EachOneCoin.Networking
             {
                 Debug.Log("[LAN] 客户端收到对局规则，开始校验。");
                 var controller = FindObjectOfType<NetworkMatchController>();
-                if (controller == null || !controller.ReceiveAuthoritativeRules(message)) { Debug.LogWarning("[LAN] 客户端规则校验失败：控制器缺失或规则、地图不匹配。"); RejectLocalRules(); return; }
-                NetworkClient.Send(new MatchRulesAcknowledged { protocolVersion = message.protocolVersion, coinsToWin = message.coinsToWin,
-                    durationSeconds = message.durationSeconds, mapFingerprint = message.mapFingerprint,
-                    paintDifficulty = message.paintDifficulty, coinDifficulty = message.coinDifficulty,
-                    healthDifficulty = message.healthDifficulty, npcDifficulty = message.npcDifficulty });
+                if (controller == null) { RejectLocalRules("客户端对局控制器未初始化"); return; }
+                if (!controller.ReceiveAuthoritativeRules(message)) { RejectLocalRules("房主规则校验失败，请查看客户端日志"); return; }
+                NetworkClient.Send(MatchRulesProtocol.Acknowledge(message));
             });
-            NetworkClient.RegisterHandler<MatchRulesRejected>(_ => RejectLocalRules());
+            NetworkClient.RegisterHandler<MatchRulesRejected>(_ => RejectLocalRules("房主拒绝了规则握手，请查看房主日志"));
             NetworkClient.RegisterHandler<MovementCover>(message =>
                 SceneTransitionOverlay.BeginNetwork(message.enteringArena ? "ArenaScene" : "BootScene", true));
             NetworkClient.RegisterHandler<MovementReveal>(message =>
@@ -537,7 +540,7 @@ namespace EachOneCoin.Networking
             NetworkClient.RegisterHandler<MovementBegin>(message =>
             {
                 var controller = FindObjectOfType<NetworkMatchController>();
-                if (controller == null || !controller.HasAuthoritativeRules) { RejectLocalRules(); return; }
+                if (controller == null || !controller.HasAuthoritativeRules) { RejectLocalRules("开局时缺少房主规则"); return; }
                 MatchOccupied = message.occupied; MatchFillNpcs = message.fillNpcs; MovementRunning = true;
                 matchAppearances[0] = message.appearance0;
                 matchAppearances[1] = message.appearance1;
@@ -644,7 +647,7 @@ namespace EachOneCoin.Networking
             Debug.LogWarning($"[LAN] 服务端连接断开：席位={slot}，对局已开始={MatchStarted}，玩法已启动={MovementRunning}。");
             bool voluntary = voluntaryLeaving.Remove(conn.connectionId);
             returnedConnections.Remove(conn.connectionId);
-            movementReady.Remove(conn.connectionId); revealReady.Remove(conn.connectionId); pendingRules.Remove(conn.connectionId); reconnecting.Remove(conn.connectionId);
+            movementReady.Remove(conn.connectionId); revealReady.Remove(conn.connectionId); RemoveRuleHandshake(conn.connectionId); reconnecting.Remove(conn.connectionId);
             var controller = FindObjectOfType<NetworkMatchController>();
             if (slot >= 0)
             {
@@ -731,6 +734,7 @@ namespace EachOneCoin.Networking
             foreach (var conn in NetworkServer.connections.Values)
                 if (conn != null && conn.isAuthenticated && ServerSlot(conn.connectionId) >= 0 && !returnedConnections.Contains(conn.connectionId)) return;
             returningToRoom = true;
+            ClearRuleHandshake();
             StartCoroutine(ReturnEveryoneToRoom());
         }
 
@@ -744,7 +748,7 @@ namespace EachOneCoin.Networking
             for (int slot = 0; slot < RoomState.Capacity; slot++) if (slot != room.HostSlot && room.IsReserved(slot)) room.Release(slot);
             MatchStarted = false; MovementRunning = false; MatchFinished = false;
             MatchOccupied = 0; MatchFillNpcs = false; ReturnedMask = 0;
-            returnedConnections.Clear(); movementReady.Clear(); revealReady.Clear(); revealStarted = false; pendingRules.Clear(); reconnecting.Clear(); returningToRoom = false;
+            returnedConnections.Clear(); movementReady.Clear(); revealReady.Clear(); revealStarted = false; ClearRuleHandshake(); reconnecting.Clear(); returningToRoom = false;
             ServerChangeScene("BootScene");
             BroadcastSnapshot();
         }
@@ -773,7 +777,7 @@ namespace EachOneCoin.Networking
             revealReady.Clear();
             revealStarted = false;
             revealScheduledTime = 0d;
-            pendingRules.Clear();
+            ClearRuleHandshake();
             StartCoroutine(CoverAndChangeToArena());
         }
 
@@ -813,12 +817,13 @@ namespace EachOneCoin.Networking
 
         private System.Collections.IEnumerator SendReadyWhenInitialized()
         {
-            float deadline = Time.realtimeSinceStartup + 15f;
+            const int timeoutSeconds = 15;
+            float deadline = Time.realtimeSinceStartup + timeoutSeconds;
             while (FindObjectOfType<NetworkMatchController>() == null && Time.realtimeSinceStartup < deadline) yield return null;
             if (!NetworkClient.isConnected || FindObjectOfType<NetworkMatchController>() == null)
             {
                 Debug.LogWarning($"[LAN] 客户端等待竞技场初始化失败：已连接={NetworkClient.isConnected}，控制器存在={FindObjectOfType<NetworkMatchController>() != null}。");
-                if (NetworkClient.active) ExitMovementTest();
+                if (NetworkClient.isConnected) RejectLocalRules("等待客户端对局控制器初始化超时");
                 yield break;
             }
 
@@ -826,14 +831,15 @@ namespace EachOneCoin.Networking
             if (!NetworkClient.isConnected) yield break;
             Debug.Log("[LAN] 客户端竞技场及揭幕准备完成，发送 MovementReady。");
             NetworkClient.Send(new MovementReady { protocolVersion = MatchRulesProtocol.Version });
-            deadline = Time.realtimeSinceStartup + 15f;
+            deadline = Time.realtimeSinceStartup + timeoutSeconds;
             while (NetworkClient.isConnected && Time.realtimeSinceStartup < deadline)
             {
                 var controller = FindObjectOfType<NetworkMatchController>();
                 if (controller != null && controller.HasAuthoritativeRules) yield break;
                 yield return null;
             }
-            if (NetworkClient.active && !leaving) RejectLocalRules();
+            if (NetworkClient.isConnected && !leaving)
+                RejectLocalRules($"等待房主规则超时（{timeoutSeconds} 秒，本地协议 v{MatchRulesProtocol.Version}）");
         }
 
         public void RejectUnsupportedMap() => StartCoroutine(RejectUnsupportedMapNextFrame());
@@ -841,25 +847,30 @@ namespace EachOneCoin.Networking
         private System.Collections.IEnumerator RejectUnsupportedMapNextFrame()
         {
             yield return null;
-            if (NetworkClient.active || NetworkServer.active) RejectLocalRules();
+            if (!NetworkClient.active && !NetworkServer.active) yield break;
+            var localMap = ResolveCompatibleMap(selectedMapId);
+            string local = localMap == null ? "无兼容地图" : ArenaMapFingerprint.Compute(localMap);
+            Debug.LogWarning($"[LAN] 地图选择校验失败：客户端 mapFingerprint={local}，房主 mapFingerprint={MatchRulesProtocol.DescribeFingerprint(selectedMapFingerprint)}。");
+            RejectLocalRules(HasNetworkMapSelection ? "房主地图无法在本地加载" : "等待房主地图选择超时");
         }
 
-        private void RejectLocalRules()
+        private void RejectLocalRules(string reason)
         {
-            Debug.LogWarning("无法确认房主规则、地图或联机协议版本，已退出对局。");
+            if (leaving) return;
+            Debug.LogWarning($"[LAN] {reason}，已退出对局。");
+            ruleFailureStatus = reason;
             ExitMovementTest();
-            Status = "联机规则、地图或版本不匹配";
+            Status = reason;
         }
 
         private void RejectRules(NetworkConnectionToClient connection)
         {
             if (connection == null) return;
-            pendingRules.Remove(connection.connectionId);
+            RemoveRuleHandshake(connection.connectionId);
             if (NetworkServer.active && connection.connectionId == 0)
             {
                 Debug.LogWarning("房主对局配置无效或超出联机范围，已取消对局。");
-                ExitMovementTest();
-                Status = "房主对局规则无效";
+                RejectLocalRules("房主对局规则无效");
                 return;
             }
             voluntaryLeaving.Add(connection.connectionId);
@@ -867,34 +878,97 @@ namespace EachOneCoin.Networking
             StartCoroutine(DisconnectRejectedResume(connection));
         }
 
+        private void ClearRuleHandshake()
+        {
+            earlyReady.Clear();
+            pendingRules.Clear();
+            hostRulesController = null;
+        }
+
+        private void RemoveRuleHandshake(int id)
+        {
+            earlyReady.Remove(id);
+            pendingRules.Remove(id);
+        }
+
+        private bool CanAcceptMovementReady(NetworkConnectionToClient conn, int slot)
+        {
+            int id = conn.connectionId;
+            if (!MatchStarted || leaving || returningToRoom || slot < 0 || !conn.isAuthenticated ||
+                movementReady.Contains(id) || pendingRules.IsPending(id) || voluntaryLeaving.Contains(id)) return false;
+            if (!reconnecting.Contains(id)) return !MovementRunning;
+            if (!room.IsReclaimExpired(slot, Time.realtimeSinceStartupAsDouble)) return true;
+            RejectResume(conn);
+            return false;
+        }
+
         private void OnMovementReady(NetworkConnectionToClient conn, MovementReady message)
         {
             int slot = ServerSlot(conn.connectionId);
-            if (!MatchStarted || slot < 0 || (MovementRunning && !reconnecting.Contains(conn.connectionId))) return;
-            Debug.Log($"[LAN] 服务端收到准备消息：席位={slot}，协议匹配={message.protocolVersion == MatchRulesProtocol.Version}。");
-            if (message.protocolVersion != MatchRulesProtocol.Version) { RejectRules(conn); return; }
-            if (reconnecting.Contains(conn.connectionId) && room.IsReclaimExpired(slot, Time.realtimeSinceStartupAsDouble))
+            if (!CanAcceptMovementReady(conn, slot)) return;
+            if (message.protocolVersion != MatchRulesProtocol.Version)
             {
-                RejectResume(conn);
+                Debug.LogWarning($"[LAN] MovementReady 协议不匹配：连接={conn.connectionId}，席位={slot}，protocolVersion 期望={MatchRulesProtocol.Version}，收到={message.protocolVersion}。");
+                RejectRules(conn);
                 return;
             }
-            var controller = FindObjectOfType<NetworkMatchController>();
-            if (controller == null || !controller.TryGetAuthoritativeRules(out var rules))
+            if (hostRulesController == null)
             {
-                Debug.LogWarning("房主对局规则不可用，已取消对局。");
-                ExitMovementTest();
-                Status = "房主对局规则无效";
+                if (earlyReady.Enqueue(conn, slot, Time.realtimeSinceStartupAsDouble))
+                    Debug.Log($"[LAN] 提前收到准备消息，等待房主规则：连接={conn.connectionId}，席位={slot}。");
                 return;
             }
-            if (!pendingRules.Offer(conn.connectionId, rules)) { RejectRules(conn); return; }
+            SendHostRules(conn, slot, 0d);
+        }
+
+        internal void OnHostRulesInitialized(NetworkMatchController controller)
+        {
+            if (!MatchStarted || leaving || returningToRoom || hostRulesController != null) return;
+            double now = Time.realtimeSinceStartupAsDouble;
+            if (earlyReady.HasTimedOut(now)) { AbortHostRules(true, now); return; }
+            if (!controller.TryGetAuthoritativeRules(out _)) { AbortHostRules(false, now); return; }
+            hostRulesController = controller;
+            var requests = earlyReady.Drain();
+            Debug.Log($"[LAN] 房主规则初始化完成，等待人数={requests.Length}。");
+            foreach (var request in requests)
+            {
+                var conn = request.Connection;
+                if (!NetworkServer.connections.TryGetValue(conn.connectionId, out var current) ||
+                    !ReferenceEquals(current, conn) || ServerSlot(conn.connectionId) != request.Slot ||
+                    !CanAcceptMovementReady(conn, request.Slot)) continue;
+                SendHostRules(conn, request.Slot, now - request.ReceivedAt);
+            }
+        }
+
+        private void SendHostRules(NetworkConnectionToClient conn, int slot, double waited)
+        {
+            if (!hostRulesController.TryGetAuthoritativeRules(out var rules) || !pendingRules.Offer(conn.connectionId, rules))
+            {
+                AbortHostRules(false, Time.realtimeSinceStartupAsDouble);
+                return;
+            }
+            Debug.Log($"[LAN] 发送房主规则：连接={conn.connectionId}，席位={slot}，等待={waited:F3}秒。");
             conn.Send(rules);
+        }
+
+        private void AbortHostRules(bool timedOut, double now)
+        {
+            string reason = timedOut ? "等待房主规则初始化超时" : "房主对局规则无效";
+            foreach (var request in earlyReady.Drain())
+                Debug.LogWarning($"[LAN] {reason}：连接={request.Connection.connectionId}，席位={request.Slot}，等待={now - request.ReceivedAt:F3}秒。");
+            RejectLocalRules(reason);
         }
 
         private void OnMatchRulesAcknowledged(NetworkConnectionToClient conn, MatchRulesAcknowledged message)
         {
             if (!MatchStarted || !pendingRules.IsPending(conn.connectionId)) return;
             Debug.Log($"[LAN] 服务端收到规则确认：席位={ServerSlot(conn.connectionId)}。");
-            if (!pendingRules.Confirm(conn.connectionId, message)) { RejectRules(conn); return; }
+            if (!pendingRules.TryConfirm(conn.connectionId, message, out var error))
+            {
+                Debug.LogWarning($"[LAN] 规则确认不匹配：连接={conn.connectionId}，席位={ServerSlot(conn.connectionId)}，{error}。");
+                RejectRules(conn);
+                return;
+            }
             CompleteMovementReady(conn);
         }
 
@@ -1021,7 +1095,7 @@ namespace EachOneCoin.Networking
                         int pendingSlot = ServerSlot(id);
                         if (pendingSlot < 0 || !room.IsReclaimExpired(pendingSlot, now)) continue;
                         room.Release(pendingSlot); reconnecting.Remove(id); movementReady.Remove(id);
-                        pendingRules.Remove(id); revealReady.Remove(id);
+                        RemoveRuleHandshake(id); revealReady.Remove(id);
                         var pendingController = FindObjectOfType<NetworkMatchController>();
                         if (pendingController != null) pendingController.RemovePlayer(pendingSlot);
                         if (NetworkServer.connections.TryGetValue(id, out var pendingConnection)) RejectResume(pendingConnection);
@@ -1043,8 +1117,14 @@ namespace EachOneCoin.Networking
         private System.Collections.IEnumerator LoadingTimeout()
         {
             float deadline = Time.realtimeSinceStartup + 20f;
-            while (MatchStarted && !MovementRunning && Time.realtimeSinceStartup < deadline) yield return null;
-            if (MatchStarted && !MovementRunning) { Status = "加载超时，房间已关闭"; ExitMovementTest(); }
+            while (MatchStarted && !MovementRunning && !leaving && !returningToRoom && Time.realtimeSinceStartup < deadline)
+            {
+                double now = Time.realtimeSinceStartupAsDouble;
+                if (earlyReady.HasTimedOut(now)) { AbortHostRules(true, now); yield break; }
+                yield return null;
+            }
+            if (leaving || returningToRoom) yield break;
+            if (MatchStarted && !MovementRunning) RejectLocalRules("加载超时，房间已关闭");
         }
 
         public void ExitMovementTest()
@@ -1062,7 +1142,7 @@ namespace EachOneCoin.Networking
             if (!leaving && HasRecoverySession && !NetworkClient.active && !NetworkServer.active) Reconnect();
         }
 
-        public override void OnStopServer() { room = null; selectedMapId = null; selectedMapFingerprint = null; pendingRules.Clear(); reconnecting.Clear(); revealReady.Clear(); revealStarted = false; voluntaryLeaving.Clear(); returnedConnections.Clear(); MatchFinished = false; returningToRoom = false; ReturnedMask = 0; }
+        public override void OnStopServer() { room = null; selectedMapId = null; selectedMapFingerprint = null; ClearRuleHandshake(); reconnecting.Clear(); revealReady.Clear(); revealStarted = false; voluntaryLeaving.Clear(); returnedConnections.Clear(); MatchFinished = false; returningToRoom = false; ReturnedMask = 0; }
 
         private void BroadcastSnapshot()
         {

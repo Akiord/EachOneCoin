@@ -18,22 +18,55 @@ namespace EachOneCoin.Networking
         public const int MaximumCoinsToWin = 10000;
         public const float MaximumDurationSeconds = 86400f;
 
-        public static bool IsValid(MatchRulesMessage rules)
+        public static bool IsValid(MatchRulesMessage rules) => ValidationError(rules) == null;
+
+        public static string ValidationError(MatchRulesMessage rules)
         {
-            return rules.protocolVersion == Version && rules.coinsToWin > 0 && rules.coinsToWin <= MaximumCoinsToWin &&
-                !float.IsNaN(rules.durationSeconds) && !float.IsInfinity(rules.durationSeconds) &&
-                rules.durationSeconds > 0f && rules.durationSeconds <= MaximumDurationSeconds && ValidFingerprint(rules.mapFingerprint) &&
-                rules.paintDifficulty <= 3 && rules.coinDifficulty <= 2 && rules.healthDifficulty <= 3 && rules.npcDifficulty <= 2;
+            if (rules.protocolVersion != Version) return $"protocolVersion 期望={Version}，收到={rules.protocolVersion}";
+            if (rules.coinsToWin <= 0 || rules.coinsToWin > MaximumCoinsToWin)
+                return $"coinsToWin 期望=1..{MaximumCoinsToWin}，收到={rules.coinsToWin}";
+            if (!(rules.durationSeconds > 0f && rules.durationSeconds <= MaximumDurationSeconds))
+                return $"durationSeconds 期望=(0,{MaximumDurationSeconds}]，收到={rules.durationSeconds:R}";
+            if (!ValidFingerprint(rules.mapFingerprint)) return $"mapFingerprint 期望=64 位小写十六进制，收到长度={rules.mapFingerprint?.Length ?? 0}";
+            if (rules.paintDifficulty > 3) return $"paintDifficulty 期望=0..3，收到={rules.paintDifficulty}";
+            if (rules.coinDifficulty > 2) return $"coinDifficulty 期望=0..2，收到={rules.coinDifficulty}";
+            if (rules.healthDifficulty > 3) return $"healthDifficulty 期望=0..3，收到={rules.healthDifficulty}";
+            if (rules.npcDifficulty > 2) return $"npcDifficulty 期望=0..2，收到={rules.npcDifficulty}";
+            return null;
+        }
+
+        public static MatchRulesAcknowledged Acknowledge(MatchRulesMessage rules)
+        {
+            return new MatchRulesAcknowledged
+            {
+                protocolVersion = rules.protocolVersion, coinsToWin = rules.coinsToWin,
+                durationSeconds = rules.durationSeconds, mapFingerprint = rules.mapFingerprint,
+                paintDifficulty = rules.paintDifficulty, coinDifficulty = rules.coinDifficulty,
+                healthDifficulty = rules.healthDifficulty, npcDifficulty = rules.npcDifficulty
+            };
         }
 
         public static bool Matches(MatchRulesMessage rules, MatchRulesAcknowledged acknowledgement)
+            => ConfirmationError(rules, acknowledgement) == null;
+
+        public static string ConfirmationError(MatchRulesMessage rules, MatchRulesAcknowledged actual)
         {
-            return IsValid(rules) && acknowledgement.protocolVersion == rules.protocolVersion &&
-                acknowledgement.coinsToWin == rules.coinsToWin && acknowledgement.durationSeconds == rules.durationSeconds &&
-                acknowledgement.mapFingerprint == rules.mapFingerprint && acknowledgement.paintDifficulty == rules.paintDifficulty &&
-                acknowledgement.coinDifficulty == rules.coinDifficulty && acknowledgement.healthDifficulty == rules.healthDifficulty &&
-                acknowledgement.npcDifficulty == rules.npcDifficulty;
+            string error = ValidationError(rules);
+            if (error != null) return error;
+            if (rules.protocolVersion != actual.protocolVersion) return $"protocolVersion 期望={rules.protocolVersion}，收到={actual.protocolVersion}";
+            if (rules.coinsToWin != actual.coinsToWin) return $"coinsToWin 期望={rules.coinsToWin}，收到={actual.coinsToWin}";
+            if (rules.durationSeconds != actual.durationSeconds) return $"durationSeconds 期望={rules.durationSeconds:R}，收到={actual.durationSeconds:R}";
+            if (rules.mapFingerprint != actual.mapFingerprint)
+                return $"mapFingerprint 期望={rules.mapFingerprint}，收到={DescribeFingerprint(actual.mapFingerprint)}";
+            if (rules.paintDifficulty != actual.paintDifficulty) return $"paintDifficulty 期望={rules.paintDifficulty}，收到={actual.paintDifficulty}";
+            if (rules.coinDifficulty != actual.coinDifficulty) return $"coinDifficulty 期望={rules.coinDifficulty}，收到={actual.coinDifficulty}";
+            if (rules.healthDifficulty != actual.healthDifficulty) return $"healthDifficulty 期望={rules.healthDifficulty}，收到={actual.healthDifficulty}";
+            if (rules.npcDifficulty != actual.npcDifficulty) return $"npcDifficulty 期望={rules.npcDifficulty}，收到={actual.npcDifficulty}";
+            return null;
         }
+
+        internal static string DescribeFingerprint(string value)
+            => ValidFingerprint(value) ? value : $"无效指纹（长度={value?.Length ?? 0}）";
 
         private static bool ValidFingerprint(string value)
         {

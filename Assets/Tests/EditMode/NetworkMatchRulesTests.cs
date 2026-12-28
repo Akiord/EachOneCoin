@@ -333,6 +333,68 @@ namespace EachOneCoin.Tests
             Assert.That(type.GetMethod("IsPending").Invoke(handshake, new object[] { connectionId }), Is.EqualTo(false));
         }
 
+        private object HighestDifficultyRules()
+        {
+            var rules = Message(rulesType, version, 6, 120f);
+            // The last paint option uses the persisted Connected code, not the dropdown index.
+            rulesType.GetField("paintDifficulty").SetValue(rules, (byte)PaintDifficulty.Connected);
+            rulesType.GetField("coinDifficulty").SetValue(rules, (byte)CoinDifficulty.Hard);
+            rulesType.GetField("healthDifficulty").SetValue(rules, (byte)HealthDifficulty.Hard);
+            rulesType.GetField("npcDifficulty").SetValue(rules, (byte)2);
+            return rules;
+        }
+
+        [Test]
+        public void Handshake_HighestDifficultyRequiresNewOfferAfterDisconnectAndRejectsDuplicateAck()
+        {
+            var type = Type.GetType("EachOneCoin.Networking.MatchRulesHandshake, Assembly-CSharp", true);
+            var handshake = Activator.CreateInstance(type);
+            var rules = HighestDifficultyRules();
+            var ack = protocolType.GetMethod("Acknowledge").Invoke(null, new[] { rules });
+            var offer = type.GetMethod("Offer");
+            var confirm = type.GetMethod("Confirm");
+            var args = new object[] { 7, ack };
+            Assert.That(offer.Invoke(handshake, new object[] { 7, rules }), Is.True);
+            Assert.That(confirm.Invoke(handshake, args), Is.True);
+            Assert.That(confirm.Invoke(handshake, args), Is.False);
+            Assert.That(offer.Invoke(handshake, new object[] { 7, rules }), Is.True);
+            type.GetMethod("Remove").Invoke(handshake, new object[] { 7 });
+            Assert.That(confirm.Invoke(handshake, args), Is.False);
+            Assert.That(offer.Invoke(handshake, new object[] { 7, rules }), Is.True);
+            Assert.That(confirm.Invoke(handshake, args), Is.True);
+        }
+
+        [TestCase("protocolVersion")]
+        [TestCase("coinsToWin")]
+        [TestCase("durationSeconds")]
+        [TestCase("mapFingerprint")]
+        [TestCase("paintDifficulty")]
+        [TestCase("coinDifficulty")]
+        [TestCase("healthDifficulty")]
+        [TestCase("npcDifficulty")]
+        public void Handshake_ReportsChangedFieldAndBothValuesWithoutConsumingOffer(string field)
+        {
+            var type = Type.GetType("EachOneCoin.Networking.MatchRulesHandshake, Assembly-CSharp", true);
+            var handshake = Activator.CreateInstance(type);
+            var rules = HighestDifficultyRules();
+            var ack = protocolType.GetMethod("Acknowledge").Invoke(null, new[] { rules });
+            var expected = rulesType.GetField(field).GetValue(rules);
+            object received = field switch
+            {
+                "protocolVersion" => (ushort)(version - 1),
+                "coinsToWin" => 7,
+                "durationSeconds" => 60f,
+                "mapFingerprint" => new string('b', 64),
+                _ => (byte)0
+            };
+            acknowledgementType.GetField(field).SetValue(ack, received);
+            Assert.That(type.GetMethod("Offer").Invoke(handshake, new object[] { 7, rules }), Is.True);
+            var args = new object[] { 7, ack, null };
+            Assert.That(type.GetMethod("TryConfirm").Invoke(handshake, args), Is.False);
+            Assert.That(args[2], Does.Contain(field).And.Contain($"期望={expected}").And.Contain($"收到={received}"));
+            Assert.That(type.GetMethod("IsPending").Invoke(handshake, new object[] { 7 }), Is.True);
+        }
+
         [Test]
         public void Handshake_RequiresMatchingOfferAndFreshConfirmationForReconnect()
         {
@@ -358,8 +420,9 @@ namespace EachOneCoin.Tests
             Assert.That(confirm.Invoke(handshake, new[] { (object)9, acknowledgement }), Is.EqualTo(true));
         }
 
-        [Test]
-        public void ClientRules_GateStartAndRestoreLongMatchSnapshots()
+        [TestCase(false)]
+        [TestCase(true)]
+        public void ClientRules_GateStartAndRestoreLongMatchSnapshots(bool highest)
         {
             var serverType = Type.GetType("Mirror.NetworkServer, Mirror", true);
             Assert.That(serverType.GetProperty("active", BindingFlags.Public | BindingFlags.Static).GetValue(null), Is.EqualTo(false));
@@ -404,21 +467,24 @@ namespace EachOneCoin.Tests
                 var wrongMapRules = Message(rulesType, version, 6, 120f);
                 rulesType.GetField("mapFingerprint").SetValue(wrongMapRules, new string('b', 64));
                 Assert.That(receiveRules.Invoke(controller, new[] { wrongMapRules }), Is.EqualTo(false));
-                var rules = Message(rulesType, version, 6, 120f);
-                rulesType.GetField("paintDifficulty").SetValue(rules, (byte)1);
-                rulesType.GetField("coinDifficulty").SetValue(rules, (byte)1);
-                rulesType.GetField("healthDifficulty").SetValue(rules, (byte)1);
-                rulesType.GetField("npcDifficulty").SetValue(rules, (byte)2);
+                var rules = highest ? HighestDifficultyRules() : Message(rulesType, version, 6, 120f);
+                if (!highest)
+                {
+                    rulesType.GetField("paintDifficulty").SetValue(rules, (byte)1);
+                    rulesType.GetField("coinDifficulty").SetValue(rules, (byte)1);
+                    rulesType.GetField("healthDifficulty").SetValue(rules, (byte)1);
+                    rulesType.GetField("npcDifficulty").SetValue(rules, (byte)2);
+                }
                 Assert.That(receiveRules.Invoke(controller, new[] { rules }), Is.EqualTo(true));
                 Assert.That(receiveRules.Invoke(controller, new[] { rules }), Is.EqualTo(true));
                 Assert.That(receiveRules.Invoke(controller, new[] { Message(rulesType, version, 7, 120f) }), Is.EqualTo(false));
                 Assert.That(model.CoinsToWin, Is.EqualTo(6));
                 Assert.That(model.RemainingTime, Is.EqualTo(120f));
-                Assert.That(model.PaintRule, Is.EqualTo(PaintDifficulty.Relaxed));
-                Assert.That(model.Participants[0].MaxHealth, Is.EqualTo(9));
-                Assert.That(model.AttackDamageOverride, Is.EqualTo(3));
-                Assert.That(coordinatorType.GetProperty("InitialHealth").GetValue(coordinator), Is.EqualTo(9));
-                Assert.That(coinsType.GetField("coinsPerEvent", privateInstance).GetValue(coins), Is.EqualTo(4));
+                Assert.That(model.PaintRule, Is.EqualTo(highest ? PaintDifficulty.Connected : PaintDifficulty.Relaxed));
+                Assert.That(model.Participants[0].MaxHealth, Is.EqualTo(highest ? 3 : 9));
+                Assert.That(model.AttackDamageOverride, Is.EqualTo(highest ? 1 : 3));
+                Assert.That(coordinatorType.GetProperty("InitialHealth").GetValue(coordinator), Is.EqualTo(highest ? 3 : 9));
+                Assert.That(coinsType.GetField("coinsPerEvent", privateInstance).GetValue(coins), Is.EqualTo(highest ? 2 : 4));
                 Assert.That((double)coinsType.GetField("duration", privateInstance).GetValue(coins), Is.EqualTo(120d));
 
                 controllerType.GetMethod("ReceiveMatchState").Invoke(controller, new[] { state });
