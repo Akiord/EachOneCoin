@@ -46,6 +46,8 @@ public sealed class WardrobeUI : MonoBehaviour
     private static readonly int DotColorShaderId = Shader.PropertyToID("_DotColor");
 
     [SerializeField] private GameObject panel;
+    public BootCornerFoldView ReturnFold => returnCornerFold;
+    public GameObject Panel => panel;
     [SerializeField] private CharacterAppearanceCatalog catalog;
     [SerializeField] private TMP_Text titleText;
     [SerializeField] private TMP_Text outfitNameText;
@@ -535,26 +537,29 @@ public sealed class WardrobeUI : MonoBehaviour
         SelectAppearance(selectedIndex + 1);
     }
 
-    public void PreviousPage()
-    {
-        RebuildOutfitBuckets();
-        int pages = TotalPages;
-        if (pages <= 1) return;
-        currentPage = (currentPage - 1 + pages) % pages;
-        PlayUiSound(BootAudioKeys.TabSwitch);
-        RefreshPreview();
-        if (UsingGamepad) FocusCurrentSelection();
-    }
+    public void PreviousPage() => ChangePage(-1);
+    public void NextPage() => ChangePage(1);
 
-    public void NextPage()
+    public bool ChangePage(int direction)
     {
+        if (direction == 0 || !IsOpen || !panel.activeInHierarchy || IsEditingName) return false;
         RebuildOutfitBuckets();
         int pages = TotalPages;
-        if (pages <= 1) return;
-        currentPage = (currentPage + 1) % pages;
+        if (pages <= 1) return false;
+        var events = EventSystem.current;
+        var before = events != null ? events.currentSelectedGameObject : null;
+        currentPage = (currentPage + Math.Sign(direction) + pages) % pages;
         PlayUiSound(BootAudioKeys.TabSwitch);
         RefreshPreview();
-        if (UsingGamepad) FocusCurrentSelection();
+        if (UsingGamepad && events != null && !GamepadNavigation.OnPage(panel, events.currentSelectedGameObject))
+        {
+            // On a short last page the focused outfit slot may have disappeared.
+            int slot = before == null || presetButtons == null ? -1 : Array.IndexOf(presetButtons, before.GetComponent<Button>());
+            while (slot >= 0 && !GamepadNavigation.Eligible(presetButtons[slot])) slot--;
+            if (slot >= 0) events.SetSelectedGameObject(presetButtons[slot].gameObject);
+            else FocusCurrentSelection();
+        }
+        return true;
     }
 
     private void OnPresetSlotClicked(int slotIndex)
@@ -694,6 +699,7 @@ public sealed class WardrobeUI : MonoBehaviour
         if (pageIndicatorText != null)
             pageIndicatorText.text = $"{currentPage + 1} / {totalPages}";
 
+        bool navigationChanged = prevButton != null && prevButton.interactable != (totalPages > 1);
         if (prevButton != null) prevButton.interactable = totalPages > 1;
         if (nextButton != null) nextButton.interactable = totalPages > 1;
 
@@ -723,7 +729,10 @@ public sealed class WardrobeUI : MonoBehaviour
                 bool active = catalogIndex >= 0;
                 Button btn = presetButtons[slot];
                 if (btn != null && btn.gameObject.activeSelf != active)
+                {
+                    navigationChanged = true;
                     btn.gameObject.SetActive(active);
+                }
 
                 if (!active) continue;
 
@@ -786,6 +795,7 @@ public sealed class WardrobeUI : MonoBehaviour
             }
         }
         ApplyInkContrast();
+        if (navigationChanged && panel != null && panel.activeInHierarchy) GamepadNavigation.Configure(panel);
     }
 
     private void Update()
@@ -831,7 +841,7 @@ public sealed class WardrobeUI : MonoBehaviour
 
     private void LateUpdate()
     {
-        if (panel != null && panel.activeInHierarchy && !IsEditingName)
+        if (menu == null && panel != null && panel.activeInHierarchy && !IsEditingName)
             GamepadNavigation.EnsureFocus(panel, UsingGamepad);
     }
 
@@ -974,6 +984,14 @@ public sealed class WardrobeUI : MonoBehaviour
         if (listenersBound) return;
         listenersBound = true;
 
+        if (Application.isMobilePlatform || TouchSettings.TouchControlsAvailable)
+        {
+            // The arrows are 42 units apart. Enlarge only the outside edges to keep hits distinct.
+            if (prevButton != null && prevButton.targetGraphic != null)
+                prevButton.targetGraphic.raycastPadding = new Vector4(-16, -11, 0, -11);
+            if (nextButton != null && nextButton.targetGraphic != null)
+                nextButton.targetGraphic.raycastPadding = new Vector4(0, -11, -16, -11);
+        }
         if (prevButton != null) prevButton.onClick.AddListener(PreviousPage);
         if (nextButton != null) nextButton.onClick.AddListener(NextPage);
         if (backButton != null) backButton.onClick.AddListener(Close);

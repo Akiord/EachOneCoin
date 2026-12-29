@@ -52,6 +52,7 @@ public sealed class LanRoomUI : MonoBehaviour
     private ushort lastGuestPort;
 
     [SerializeField] private GameObject panel;
+    public GameObject Panel => panel;
     [SerializeField] private TMP_Text status;
     [SerializeField] private TMP_Text seats;
     [SerializeField] private Button hostButton;
@@ -346,7 +347,7 @@ public sealed class LanRoomUI : MonoBehaviour
 
     private void LateUpdate()
     {
-        if (panel != null && panel.activeInHierarchy)
+        if (host == null && panel != null && panel.activeInHierarchy)
             GamepadNavigation.EnsureFocus(panel, UsingGamepad);
     }
 
@@ -436,6 +437,12 @@ public sealed class LanRoomUI : MonoBehaviour
             | (difficultyView != null && difficultyView.IsConfigured && difficultyEditable ? 256 : 0)
             | (difficultyView != null && difficultyView.IsConfigured && difficultyEditable && network.Snapshot.fillNpcs ? 512 : 0)
             | (paneMode << 10);
+        // Seat buttons and the wardrobe shortcut move without changing the host/guest pane.
+        if (network.HasSnapshot)
+        {
+            navigationMask |= network.Snapshot.ownSlot << 12;
+            if (network.MatchStarted) navigationMask |= 1 << 14;
+        }
         if (lastNavigationMask != navigationMask)
         {
             lastNavigationMask = navigationMask;

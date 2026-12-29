@@ -38,6 +38,12 @@ namespace EachOneCoin.Gameplay.Boot
         private BootMenuHostBindings hostBindings;
         private Coroutine modeLaunchCoroutine;
         private Coroutine menuTransitionCoroutine;
+        [SerializeField, Min(0.1f)] private float foldHoldSeconds = 0.5f;
+        [SerializeField] private bool combinedTriggerAxis;
+        private bool mainVisible;
+        private bool waitForRelease;
+        private int heldSide;
+        private float heldSeconds;
         private bool initialized;
 
         public BootMenuThemeConfig ThemeConfig => themeConfig;
@@ -56,6 +62,7 @@ namespace EachOneCoin.Gameplay.Boot
 
         private void OnDestroy()
         {
+            if (startModeToggle != null) startModeToggle.Submitted -= RequestStartCurrentMode;
             if (stageFx != null)
             {
                 stageFx.WardrobeFoldClicked -= RequestOpenWardrobe;
@@ -101,6 +108,7 @@ namespace EachOneCoin.Gameplay.Boot
                 wardrobeCornerFold,
                 codexCornerFold,
                 versionStampObject);
+            if (startModeToggle != null) startModeToggle.Submitted += RequestStartCurrentMode;
             stageFx.WardrobeFoldClicked += RequestOpenWardrobe;
             stageFx.CodexFoldClicked += RequestOpenCodex;
             stageFx.Initialize();
@@ -114,7 +122,147 @@ namespace EachOneCoin.Gameplay.Boot
             {
                 transitionGate.ForceUnlock();
             }
+            mainVisible = isMainVisible;
+            if (!mainVisible) ResetFoldHold(true);
+            RefreshFoldHints();
             stageFx?.SetMainVisible(isMainVisible);
+        }
+
+        private BootCornerFoldView returnFold;
+        private int returnSide;
+
+        private void RefreshFoldHints()
+        {
+            bool hints = bootMenu != null && bootMenu.UsingGamepad;
+            if (wardrobeCornerFold != null) wardrobeCornerFold.SetTriggerHint(hints && mainVisible ? "LT" : null);
+            if (codexCornerFold != null) codexCornerFold.SetTriggerHint(hints && mainVisible ? "RT" : null);
+
+            BootCornerFoldView target = null;
+            int side = 0;
+            if (bootMenu != null && !mainVisible)
+            {
+                if (bootMenu.CurrentPage == BootMenuPage.Wardrobe && wardrobeUi != null)
+                {
+                    target = wardrobeUi.ReturnFold;
+                    side = 1;
+                }
+                else if (bootMenu.CurrentPage == BootMenuPage.Codex && codexUi != null)
+                {
+                    target = codexUi.ReturnFold;
+                    side = -1;
+                }
+            }
+            if (target != returnFold)
+            {
+                ResetFoldHold(true);
+                if (returnFold != null) returnFold.SetTriggerHint(null);
+                returnFold = target;
+            }
+            returnSide = side;
+            if (returnFold != null) returnFold.SetTriggerHint(hints ? (side < 0 ? "LT" : "RT") : null);
+        }
+
+        private void OnDisable()
+        {
+            ResetFoldHold(true);
+            if (returnFold != null) returnFold.SetTriggerHint(null);
+            returnFold = null;
+        }
+
+        private void Update()
+        {
+            if (bootMenu == null || !Application.isFocused
+                || (!mainVisible && (returnFold == null || !returnFold.isActiveAndEnabled))
+                || (returnSide > 0 && wardrobeUi.IsEditingName)
+                || (returnSide < 0 && codexUi.IsAchievementZoomOpen)
+                || IsTransitionLocked || HasActiveTransition || SceneTransitionOverlay.BlocksGameplay)
+            {
+                ResetFoldHold(true);
+                return;
+            }
+
+            float left, right;
+            if (combinedTriggerAxis)
+            {
+                float axis = Input.GetAxisRaw("GamepadAxis3");
+                left = axis;
+                right = -axis;
+            }
+            else
+            {
+                left = Input.GetAxisRaw("GamepadAxis9");
+                right = Input.GetAxisRaw("GamepadAxis10");
+            }
+            if (!bootMenu.UsingGamepad)
+            {
+                ResetFoldHold(left > 0.25f || right > 0.25f);
+                return;
+            }
+            int side = AdvanceFoldHold(left, right, Time.unscaledDeltaTime);
+            if (side == 0) return;
+            if (mainVisible)
+            {
+                if (side < 0) RequestOpenWardrobe();
+                else RequestOpenCodex();
+            }
+            else if (side == returnSide)
+            {
+                // Use the same route as clicking the fold, including return to a LAN room.
+                if (side < 0) codexUi.Close();
+                else wardrobeUi.Close();
+            }
+        }
+
+        // A short release threshold prevents a noisy trigger from starting a second flip.
+        internal int AdvanceFoldHold(float left, float right, float seconds)
+        {
+            if (left <= 0.25f && right <= 0.25f)
+            {
+                ResetFoldHold(false);
+                return 0;
+            }
+            if (waitForRelease) return 0;
+            if (left > 0.25f && right > 0.25f)
+            {
+                ResetFoldHold(true);
+                return 0;
+            }
+            if ((returnSide < 0 && right > 0.25f) || (returnSide > 0 && left > 0.25f))
+            {
+                ResetFoldHold(true);
+                return 0;
+            }
+            if (heldSide == 0)
+            {
+                if (Mathf.Max(left, right) < 0.55f) return 0;
+                heldSide = left > right ? -1 : 1;
+            }
+            if ((heldSide < 0 ? left : right) <= 0.25f)
+            {
+                ResetFoldHold(true);
+                return 0;
+            }
+            heldSeconds += seconds;
+            float progress = Mathf.Clamp01(heldSeconds / Mathf.Max(0.1f, foldHoldSeconds));
+            var corner = returnFold != null ? returnFold : (heldSide < 0 ? wardrobeCornerFold : codexCornerFold);
+            if (corner != null) corner.SetTriggerProgress(progress);
+            if (progress < 1f) return 0;
+            int result = heldSide;
+            ResetFoldHold(true);
+            return result;
+        }
+
+        private void ResetFoldHold(bool requireRelease)
+        {
+            if (heldSide != 0)
+            {
+                if (returnFold != null) returnFold.SetTriggerProgress(0f);
+                if (wardrobeCornerFold != null) wardrobeCornerFold.SetTriggerProgress(0f);
+                if (codexCornerFold != null) codexCornerFold.SetTriggerProgress(0f);
+            }
+            heldSeconds = 0f;
+            heldSide = 0;
+            waitForRelease = requireRelease;
         }
 
         public void SetHoverAction(BootHoverAction action)

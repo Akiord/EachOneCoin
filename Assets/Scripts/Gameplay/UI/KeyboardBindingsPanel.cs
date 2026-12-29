@@ -33,6 +33,8 @@ namespace EachOneCoin.Gameplay
         private readonly float[] axisRest = new float[GameplayGamepadBindings.HoldAxes.Length];
         private readonly List<RaycastResult> pointerRaycastResults = new List<RaycastResult>(16);
         private Vector2 navigationRest;
+        private EventSystem suspendedEvents;
+        private bool previousNavigation;
         public bool IsOpen => gameObject.activeSelf;
         public bool IsCapturing => waitingFor >= 0;
         public event Action Closed;
@@ -85,10 +87,37 @@ namespace EachOneCoin.Gameplay
             Closed?.Invoke();
         }
 
+        private void ResumeNavigation()
+        {
+            if (suspendedEvents == null) return;
+            var input = InputDeviceTracker.Instance;
+            suspendedEvents.sendNavigationEvents = Application.isFocused && (input != null ? input.UsingGamepad : previousNavigation);
+            suspendedEvents = null;
+        }
+
+        private void OnDisable()
+        {
+            waitingFor = -1;
+            ResumeNavigation();
+        }
+
+        private void LateUpdate()
+        {
+            // Restore after the input module has processed the key that ended capture.
+            if (!IsCapturing) ResumeNavigation();
+            else if (EventSystem.current != null) EventSystem.current.sendNavigationEvents = false;
+        }
+
         private void BeginCapture(int index)
         {
             if (index < 0 || index >= (gamepadMode ? GamepadActionNames.Length : ActionNames.Length)) return;
             waitingFor = index;
+            suspendedEvents = EventSystem.current;
+            if (suspendedEvents != null)
+            {
+                previousNavigation = suspendedEvents.sendNavigationEvents;
+                suspendedEvents.sendNavigationEvents = false;
+            }
             captureAfterFrame = Time.frameCount;
             if (gamepadMode)
             {

@@ -845,6 +845,7 @@ namespace EachOneCoin.Editor
                     allTexts[i].fontStyle = FontStyles.Normal;
                 }
 
+                GamepadFocusSetup.ConfigureWardrobe(root);
                 PrefabUtility.SaveAsPrefabAsset(root, BootSetupCommon.WardrobePanelPath);
             }
             finally

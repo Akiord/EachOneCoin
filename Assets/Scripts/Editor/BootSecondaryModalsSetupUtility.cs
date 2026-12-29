@@ -123,6 +123,10 @@ namespace EachOneCoin.Editor
             Transform musicVolSliderTr = BootSetupCommon.FindDeepChild(root.transform, "MusicVolumeSlider");
             Transform resDropTr = BootSetupCommon.FindDeepChild(root.transform, "ResolutionDropdown");
             Transform fpsDropTr = BootSetupCommon.FindDeepChild(root.transform, "FrameRateDropdown");
+            if (resDropTr != null && resDropTr.GetComponent<GamepadDropdownFocus>() == null)
+                resDropTr.gameObject.AddComponent<GamepadDropdownFocus>();
+            if (fpsDropTr != null && fpsDropTr.GetComponent<GamepadDropdownFocus>() == null)
+                fpsDropTr.gameObject.AddComponent<GamepadDropdownFocus>();
             Transform fullToggleTr = BootSetupCommon.FindDeepChild(root.transform, "FullScreenToggle");
             Transform aimDropTr = BootSetupCommon.FindDeepChild(root.transform, "AimAssistDropdown");
             Transform promptsToggleTr = BootSetupCommon.FindDeepChild(root.transform, "PromptsToggle");
@@ -459,6 +463,7 @@ namespace EachOneCoin.Editor
                 ApplyHistoryConfirmationInPlace(histConfirmTr, root.transform, boldFont, regularFont, kit);
             }
 
+            GamepadFocusSetup.ConfigureSettings(root);
             LayoutRebuilder.ForceRebuildLayoutImmediate(cardRoot);
             UiPaperKitCommon.SetLayerRecursive(root, root.layer);
             root.SetActive(false);

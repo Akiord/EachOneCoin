@@ -44,6 +44,7 @@ namespace EachOneCoin.Gameplay.Replay
         private GameObject deleteConfirmation;
         private TMP_Text confirmationText, messageText;
         private Button confirmDelete, cancelDelete;
+        private Button deleteOrigin;
         private sealed class RowSummary
         {
             public long length;
@@ -68,6 +69,7 @@ namespace EachOneCoin.Gameplay.Replay
         private ReplayLibrary library;
         private string deletePath;
         private int page;
+        private bool UsingGamepad => InputDeviceTracker.Instance != null && InputDeviceTracker.Instance.UsingGamepad;
         public GameObject Panel => panel;
         public bool IsOpen => panel != null && panel.activeSelf;
         public bool IsDeleteConfirmOpen => deleteConfirmation != null && deleteConfirmation.activeSelf;
@@ -273,7 +275,7 @@ namespace EachOneCoin.Gameplay.Replay
                     favoriteLabels[i].color = favorite ? FavoriteActiveColor : InkMutedColor;
                 }
             }
-            if (panel != null && !IsDeleteConfirmOpen && (InputDeviceTracker.Instance == null || InputDeviceTracker.Instance.UsingGamepad))
+            if (panel != null && !IsDeleteConfirmOpen && UsingGamepad)
             {
                 GamepadNavigation.Configure(panel);
             }
@@ -422,6 +424,7 @@ namespace EachOneCoin.Gameplay.Replay
         {
             int index = RowIndex(row);
             if (index < 0 || index >= paths.Length) return;
+            deleteOrigin = deleteButtons[row];
             deletePath = paths[index];
             if (confirmationText != null)
             {
@@ -432,22 +435,29 @@ namespace EachOneCoin.Gameplay.Replay
                 deleteConfirmation.SetActive(true);
                 GamepadNavigation.Configure(deleteConfirmation);
             }
-            if (UnityEngine.EventSystems.EventSystem.current != null && cancelDelete != null)
-            {
-                UnityEngine.EventSystems.EventSystem.current.SetSelectedGameObject(cancelDelete.gameObject);
-            }
+            var events = UnityEngine.EventSystems.EventSystem.current;
+            if (events != null && cancelDelete != null && UsingGamepad)
+                events.SetSelectedGameObject(cancelDelete.gameObject);
         }
 
         private void CancelDelete()
         {
             deletePath = null;
             if (deleteConfirmation != null) deleteConfirmation.SetActive(false);
-            if (panel != null && panel.activeInHierarchy) GamepadNavigation.Configure(panel);
+            if (panel != null && panel.activeInHierarchy && UsingGamepad)
+            {
+                GamepadNavigation.Configure(panel);
+                var events = UnityEngine.EventSystems.EventSystem.current;
+                if (events != null && GamepadNavigation.Eligible(deleteOrigin))
+                    events.SetSelectedGameObject(deleteOrigin.gameObject);
+            }
+            deleteOrigin = null;
         }
 
         private void ConfirmDelete()
         {
             string path = deletePath;
+            int deletedRow = Array.IndexOf(deleteButtons, deleteOrigin);
             CancelDelete();
             if (path == null) return;
             if (!library.TryDelete(path, out string error)) { Reload(error); SetStatusMessage(error, true); return; }
@@ -458,6 +468,13 @@ namespace EachOneCoin.Gameplay.Replay
             paths = remaining.ToArray();
             SetStatusMessage("录像已删除", false);
             Refresh();
+            // Preserve the row when possible; clamp the last row on a shortened page.
+            if (UsingGamepad && deletedRow >= 0 && paths.Length > 0 && UnityEngine.EventSystems.EventSystem.current != null)
+            {
+                int row = Mathf.Min(deletedRow, paths.Length - page * PageSize - 1);
+                if (row >= 0 && GamepadNavigation.Eligible(deleteButtons[row]))
+                    UnityEngine.EventSystems.EventSystem.current.SetSelectedGameObject(deleteButtons[row].gameObject);
+            }
         }
 
         private void SetStatusMessage(string message, bool isError)

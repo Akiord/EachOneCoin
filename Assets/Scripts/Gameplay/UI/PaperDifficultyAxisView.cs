@@ -69,6 +69,7 @@ namespace EachOneCoin.Gameplay.UI
         public DisplayMode Mode => mode;
         public TMP_Dropdown BackingDropdown => backingDropdown;
         public int OptionButtonCount => optionButtons != null ? optionButtons.Length : 0;
+        internal Button OptionAt(int index) => index >= 0 && index < OptionButtonCount ? optionButtons[index] : null;
 
         public static Color ResolveTierColor(int index, int optionCount)
         {

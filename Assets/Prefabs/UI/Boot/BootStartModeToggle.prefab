@@ -282,6 +282,7 @@ GameObject:
   - component: {fileID: 7114303023440618403}
   - component: {fileID: 4391068247491547021}
   - component: {fileID: 6817688658471132349}
+  - component: {fileID: 710780526582534950}
   m_Layer: 0
   m_Name: LanTab
   m_TagString: Untagged
@@ -478,6 +479,7 @@ GameObject:
   - component: {fileID: 4548856134584887171}
   - component: {fileID: 347483483887578240}
   - component: {fileID: 1095199759594710522}
+  - component: {fileID: 608855600776990975}
   m_Layer: 0
   m_Name: SoloTab
   m_TagString: Untagged
@@ -652,3 +654,31 @@ MonoBehaviour:
   inactiveTabColor: {r: 0.953, g: 0.941, b: 0.906, a: 0}
   activeTextColor: {r: 1, g: 0.992, b: 0.973, a: 1}
   inactiveTextColor: {r: 0.122, g: 0.133, b: 0.157, a: 0.65}
+--- !u!114 &608855600776990975
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7920122863321074208}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e7d3207c1d654b49b1f66a964c7cf16a, type: 3}
+  m_Name:
+  m_EditorClassIdentifier:
+  row: 0
+  column: 0
+--- !u!114 &710780526582534950
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5975495666286948364}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e7d3207c1d654b49b1f66a964c7cf16a, type: 3}
+  m_Name:
+  m_EditorClassIdentifier:
+  row: 0
+  column: 1

@@ -262,6 +262,8 @@ namespace EachOneCoin.Editor
             lanBtn.GetComponent<RectTransform>().offsetMin = new Vector2(1f, 2f);
             lanBtn.GetComponent<RectTransform>().offsetMax = new Vector2(-2f, -2f);
 
+            SetFocusOrder(soloBtn.transform, 0);
+            SetFocusOrder(lanBtn.transform, 0, 1);
             var view = root.GetComponent<BootStartModeToggleView>();
             var so = new SerializedObject(view);
             BootSetupCommon.AssignObject(so, "soloTabButton", soloBtn);
@@ -423,6 +425,17 @@ namespace EachOneCoin.Editor
             so.ApplyModifiedPropertiesWithoutUndo();
 
             return BootSetupCommon.SaveAndDestroyTemp(root, prefabPath);
+        }
+
+        private static void SetFocusOrder(Transform target, int row, int column = 0)
+        {
+            if (target == null) return;
+            var item = target.GetComponent<GamepadFocusItem>();
+            if (item == null) item = target.gameObject.AddComponent<GamepadFocusItem>();
+            var so = new SerializedObject(item);
+            so.FindProperty("row").intValue = row;
+            so.FindProperty("column").intValue = column;
+            so.ApplyModifiedPropertiesWithoutUndo();
         }
 
         public static void UpdateStartPanelPrefab(
@@ -685,6 +698,11 @@ namespace EachOneCoin.Editor
                     StyleBorderlessMenuItem(quitBtnTr, "退出游戏", "EXIT", BootHoverAction.Quit, boldFont, regularFont);
                 }
 
+                if (root.GetComponent<GamepadFocusScope>() == null) root.AddComponent<GamepadFocusScope>();
+                SetFocusOrder(startBtnTr, 10);
+                SetFocusOrder(replayBtnTr, 20);
+                SetFocusOrder(settingsBtnTr, 30);
+                SetFocusOrder(quitBtnTr, 40);
                 PrefabUtility.SaveAsPrefabAsset(root, BootSetupCommon.StartPanelPath);
             }
             finally

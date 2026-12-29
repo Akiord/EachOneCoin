@@ -74,6 +74,7 @@ namespace EachOneCoin.Gameplay.Boot
         private void OnDisable()
         {
             hovered = false;
+            triggerProgress = 0f;
             closedVisual = false;
             hopTimer = 0f;
             hoverProgress = 0f;
@@ -89,6 +90,16 @@ namespace EachOneCoin.Gameplay.Boot
             visualDirty = true;
         }
 
+        private float triggerProgress;
+
+        public void SetTriggerProgress(float progress)
+        {
+            progress = Mathf.Clamp01(progress);
+            if (triggerProgress == progress) return;
+            triggerProgress = progress;
+            visualDirty = true;
+        }
+
         private void Update()
         {
             if (!visualDirty && !hovered && !closedVisual && hoverProgress <= 0f && closedProgress <= 0f && hopTimer <= 0f)
@@ -97,7 +108,7 @@ namespace EachOneCoin.Gameplay.Boot
             }
 
             float dt = Mathf.Clamp(Time.unscaledDeltaTime, 0f, 0.05f);
-            float target = (hovered && !closedVisual) ? 1f : 0f;
+            float target = closedVisual ? 0f : (hovered ? 1f : triggerProgress);
             hoverProgress = Mathf.Lerp(hoverProgress, target, 1f - Mathf.Exp(-14f * dt));
             if (Mathf.Abs(hoverProgress - target) < 0.002f) hoverProgress = target;
 
@@ -118,7 +129,7 @@ namespace EachOneCoin.Gameplay.Boot
                 lastAppliedHoverProgress = hoverProgress;
                 if (hintLabelGroup != null)
                 {
-                    hintLabelGroup.alpha = alwaysShowHint ? Mathf.Lerp(0.86f, 1f, hoverProgress) : hoverProgress * 0.94f;
+                    hintLabelGroup.alpha = (alwaysShowHint || triggerHint != null) ? Mathf.Lerp(0.86f, 1f, hoverProgress) : hoverProgress * 0.94f;
                 }
                 if (stampIconImage != null)
                 {
@@ -165,9 +176,24 @@ namespace EachOneCoin.Gameplay.Boot
             }
         }
 
+        private string triggerHint;
+        private string originalLabel;
+
+        public void SetTriggerHint(string trigger)
+        {
+            if (triggerHint == trigger || hintLabelText == null) return;
+            if (triggerHint == null) originalLabel = hintLabelText.text;
+            triggerHint = trigger;
+            SetLabel(originalLabel);
+            lastAppliedHoverProgress = float.NaN;
+            visualDirty = true;
+        }
+
         public void SetLabel(string label)
         {
-            if (hintLabelText != null) hintLabelText.text = label ?? string.Empty;
+            originalLabel = label ?? string.Empty;
+            if (hintLabelText != null)
+                hintLabelText.text = triggerHint == null ? originalLabel : triggerHint + " " + originalLabel;
         }
 
         public void OnPointerEnter(PointerEventData eventData) => SetHover(true);
@@ -201,7 +227,7 @@ namespace EachOneCoin.Gameplay.Boot
             lastAppliedMascotHop = 0f;
             float expand = Mathf.Lerp(restScale, hoverScale, clampedT);
             ApplyPeelVisual(expand, clampedT);
-            if (hintLabelGroup != null) hintLabelGroup.alpha = alwaysShowHint ? Mathf.Lerp(0.86f, 1f, clampedT) : clampedT * 0.94f;
+            if (hintLabelGroup != null) hintLabelGroup.alpha = (alwaysShowHint || triggerHint != null) ? Mathf.Lerp(0.86f, 1f, clampedT) : clampedT * 0.94f;
             if (stampIconImage != null)
             {
                 Color c = stampIconImage.color;

@@ -4,6 +4,7 @@ using EachOneCoin.Gameplay.UI;
 using TMPro;
 using UnityEngine;
 using UnityEngine.Events;
+using UnityEngine.UI;
 
 public sealed class MatchDifficultyDropdownView : MonoBehaviour
 {
@@ -30,6 +31,53 @@ public sealed class MatchDifficultyDropdownView : MonoBehaviour
         if (coinView != null) coinView.SyncFromBacking(force);
         if (healthView != null) healthView.SyncFromBacking(force);
         if (aiView != null) aiView.SyncFromBacking(force);
+    }
+
+    // The direct options form four left-aligned rows. The LAN cycle buttons use normal page navigation.
+    internal void LinkOptionRows()
+    {
+        var rows = new[] { aiView, paintView, coinView, healthView };
+        for (int row = 0; row < rows.Length; row++)
+        {
+            var axis = rows[row];
+            if (axis == null || axis.Mode != PaperDifficultyAxisView.DisplayMode.DirectOptions) continue;
+            for (int column = 0; column < axis.OptionButtonCount; column++)
+            {
+                var button = axis.OptionAt(column);
+                if (!GamepadNavigation.Eligible(button)) continue;
+                var nav = button.navigation;
+                if (column > 0) nav.selectOnLeft = Neighbour(axis, column, -1);
+                nav.selectOnRight = Neighbour(axis, column, 1);
+                if (row > 0) nav.selectOnUp = AdjacentRow(rows, row, column, -1);
+                if (row < rows.Length - 1) nav.selectOnDown = AdjacentRow(rows, row, column, 1);
+                button.navigation = nav;
+            }
+        }
+    }
+
+    private static Button Neighbour(PaperDifficultyAxisView axis, int column, int step)
+    {
+        for (int i = column + step; i >= 0 && i < axis.OptionButtonCount; i += step)
+            if (GamepadNavigation.Eligible(axis.OptionAt(i))) return axis.OptionAt(i);
+        return null;
+    }
+
+    private static Button AdjacentRow(PaperDifficultyAxisView[] rows, int row, int column, int step)
+    {
+        for (int i = row + step; i >= 0 && i < rows.Length; i += step)
+        {
+            var axis = rows[i];
+            if (axis == null || axis.Mode != PaperDifficultyAxisView.DisplayMode.DirectOptions) continue;
+            for (int offset = 0; offset <= Mathf.Max(column, axis.OptionButtonCount - 1 - column); offset++)
+            {
+                var left = axis.OptionAt(column - offset);
+                if (GamepadNavigation.Eligible(left)) return left;
+                if (offset == 0) continue;
+                var right = axis.OptionAt(column + offset);
+                if (GamepadNavigation.Eligible(right)) return right;
+            }
+        }
+        return null;
     }
 
     public void AddListener(UnityAction<int> listener)

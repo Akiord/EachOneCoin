@@ -298,6 +298,7 @@ namespace EachOneCoin.Gameplay
             if (button != null && button.interactable != interactable)
             {
                 button.interactable = interactable;
+                if (usingGamepad && CurrentNavigationPanel() == resultPanel) GamepadNavigation.Configure(resultPanel);
             }
         }
 
@@ -730,6 +731,18 @@ namespace EachOneCoin.Gameplay
             bool escapeOrBack = focused && !tutorialModalOpen && (Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.JoystickButton1));
             bool pausePressed = focused && !tutorialModalOpen && (Input.GetKeyDown(GameplayKeyBindings.GetKey(KeyboardAction.Pause))
                 || Input.GetKeyDown(GameplayGamepadBindings.GetButton(GamepadAction.Pause)));
+            if ((escapeOrBack || pausePressed) && GamepadDropdownFocus.HandleBack(settingsPanel)) return;
+            // Settings owns the shoulders in both local and LAN pause flows, even if Pause was rebound.
+            if (focused && !tutorialModalOpen && !escapeOrBack && settingsOpen && !CapturingBinding
+                && !modalState.IsSettingsSubModalOpen && settingsPanel != null && settingsPanel.activeInHierarchy)
+            {
+                int step = GamepadNavigation.ReadPageStep();
+                if (step != 0 && settingsPanel.TryGetComponent<SettingsTabsView>(out var tabs))
+                {
+                    tabs.ChangeTab(step);
+                    return;
+                }
+            }
             if (modalState.IsSettingsSubModalOpen)
             {
                 bool lanFinishedWhileSubModalOpen = match.IsNetworkMovementTest
@@ -981,6 +994,7 @@ namespace EachOneCoin.Gameplay
             bool escapeOrBack = focused && (Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.JoystickButton1));
             bool pausePressed = focused && (Input.GetKeyDown(GameplayKeyBindings.GetKey(KeyboardAction.Pause))
                 || Input.GetKeyDown(GameplayGamepadBindings.GetButton(GamepadAction.Pause)));
+            if ((escapeOrBack || pausePressed) && GamepadDropdownFocus.HandleBack(settingsPanel)) return;
             if (!transitionBlocked)
             {
                 ExecuteCancelAction(modalState.ResolveCancelAction(
@@ -1691,7 +1705,7 @@ namespace EachOneCoin.Gameplay
         private void LateUpdate()
         {
             TickSinglePlayerVictory();
-            GamepadNavigation.EnsureFocus(CurrentNavigationPanel(), usingGamepad);
+            if (!CapturingBinding) navigationFocus.Maintain(CurrentNavigationPanel(), usingGamepad && Application.isFocused);
             if (arcStaminaBarView != null)
             {
                 arcStaminaBarView.UpdateScreenPosition(ResolveActiveCamera());
@@ -1848,8 +1862,12 @@ namespace EachOneCoin.Gameplay
             }
         }
 
+        private readonly GamepadNavigation.PageFocus navigationFocus = new GamepadNavigation.PageFocus();
+        private bool CapturingBinding => keyboardBindingsPanel != null && keyboardBindingsPanel.IsOpen && keyboardBindingsPanel.IsCapturing;
+
         private void RefreshPanels()
         {
+            navigationFocus.Remember();
             SyncModalStateFromFields();
             EnsurePaperViewRefs();
             bool tutorialModalOpen = IsTutorialModalOpen();
@@ -1918,10 +1936,8 @@ namespace EachOneCoin.Gameplay
             }
             if (EventSystem.current != null)
             {
-                EventSystem.current.sendNavigationEvents = usingGamepad && Application.isFocused;
-                EventSystem.current.SetSelectedGameObject(null);
-                GamepadNavigation.Configure(CurrentNavigationPanel());
-                GamepadNavigation.EnsureFocus(CurrentNavigationPanel(), usingGamepad);
+                EventSystem.current.sendNavigationEvents = usingGamepad && Application.isFocused && !CapturingBinding;
+                navigationFocus.Refresh(CurrentNavigationPanel(), usingGamepad && Application.isFocused);
             }
             if (promptImages != null) promptImages.Refresh(showPrompts && !networkSpectating && (match == null || !match.IsReplay) && (inputDevice == null || !inputDevice.UsingTouch), usingGamepad, !paused && !modalState.IsResultShown, paused || modalState.IsSettingsOpen);
         }

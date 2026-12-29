@@ -5,7 +5,7 @@ using UnityEngine.UI;
 
 namespace EachOneCoin.Gameplay.Boot
 {
-    public sealed class BootStartModeToggleView : MonoBehaviour
+    public sealed class BootStartModeToggleView : MonoBehaviour, IGamepadFocusRow
     {
         [SerializeField] private Button soloTabButton;
         [SerializeField] private Button lanTabButton;
@@ -40,9 +40,36 @@ namespace EachOneCoin.Gameplay.Boot
             Unbind();
         }
 
+        public event Action Submitted;
+
+        public bool IsEntry(Selectable control)
+            => control == (currentMode == BootPlayMode.Solo ? soloTabButton : lanTabButton);
+
+        public void Focus(Selectable control)
+        {
+            SetMode(control == lanTabButton ? BootPlayMode.Lan : BootPlayMode.Solo);
+        }
+
+        public void ShowFocus(Selectable control, bool focused)
+        {
+            var label = control == lanTabButton ? lanTabLabel : soloTabLabel;
+            if (label == null) return;
+            if (focused) label.fontStyle |= FontStyles.Underline;
+            else label.fontStyle &= ~FontStyles.Underline;
+        }
+
+        public void Confirm(Selectable control)
+        {
+            Focus(control);
+            Submitted?.Invoke();
+        }
+
         private void Update()
         {
             if (!Application.isFocused || !gameObject.activeInHierarchy) return;
+            if (InputDeviceTracker.Instance != null && InputDeviceTracker.Instance.UsingGamepad) return;
+            var menu = GetComponentInParent<BootMenu>();
+            if (menu != null && (menu.CurrentPage != BootMenuPage.Main || menu.IsTransitionLocked)) return;
             if (Input.GetKeyDown(KeyCode.Tab))
             {
                 ToggleMode();
@@ -80,6 +107,8 @@ namespace EachOneCoin.Gameplay.Boot
                 return;
             }
             currentMode = mode;
+            var scope = GetComponentInParent<GamepadFocusScope>();
+            if (scope != null) scope.Relink();
             RefreshVisuals();
             if (notify) ModeChanged?.Invoke(currentMode);
         }

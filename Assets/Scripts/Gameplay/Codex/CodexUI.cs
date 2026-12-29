@@ -78,8 +78,12 @@ namespace EachOneCoin.Gameplay.Codex
         private Coroutine revealRoutine;
         private string revealingId;
         private GameObject focusBeforeZoom;
+        private GameObject lastFocusedCard;
+        private ScrollRect cardScroll;
+        private readonly Vector3[] cardCorners = new Vector3[4];
         private ArenaMapDefinition lastRenderedCodexMap;
 
+        public BootCornerFoldView ReturnFold => returnCornerFold;
         public GameObject Panel => panel;
         public bool IsOpen => panel != null && panel.activeSelf;
         public bool IsAchievementZoomOpen => achievementZoomPanel != null && achievementZoomPanel.activeSelf;
@@ -149,7 +153,34 @@ namespace EachOneCoin.Gameplay.Codex
             GameObject activeRoot = achievementZoomPanel != null && achievementZoomPanel.activeSelf
                 ? achievementZoomPanel
                 : panel;
-            GamepadNavigation.EnsureFocus(activeRoot, usingGamepad);
+            if (!usingGamepad)
+            {
+                lastFocusedCard = null;
+                return;
+            }
+            GamepadNavigation.EnsureFocus(activeRoot, true);
+            var selected = EventSystem.current != null ? EventSystem.current.currentSelectedGameObject : null;
+            if (selected == lastFocusedCard) return;
+            lastFocusedCard = selected;
+            if (selected != null && selected.transform is RectTransform card && contentRoot != null && card.IsChildOf(contentRoot))
+                RevealCard(card);
+        }
+
+        private void RevealCard(RectTransform card)
+        {
+            if (cardScroll == null) cardScroll = contentRoot.GetComponentInParent<ScrollRect>();
+            if (cardScroll == null || !cardScroll.vertical || cardScroll.viewport == null || cardScroll.content == null) return;
+            var viewport = cardScroll.viewport;
+            var visible = viewport.rect;
+            float range = cardScroll.content.rect.height - visible.height;
+            if (range <= 0f) return;
+            card.GetWorldCorners(cardCorners);
+            float bottom = viewport.InverseTransformPoint(cardCorners[0]).y;
+            float top = viewport.InverseTransformPoint(cardCorners[1]).y;
+            float shift = Mathf.Max(0f, top - visible.yMax) + Mathf.Min(0f, bottom - visible.yMin);
+            if (Mathf.Abs(shift) < 0.5f) return;
+            cardScroll.StopMovement();
+            cardScroll.verticalNormalizedPosition = Mathf.Clamp01(cardScroll.verticalNormalizedPosition + shift / range);
         }
 
         public void Open()
@@ -303,11 +334,13 @@ namespace EachOneCoin.Gameplay.Codex
                 selectedEntryId = null;
                 ClearDetail();
             }
-            if (panel != null && panel.activeInHierarchy && usingGamepadProvider != null && usingGamepadProvider())
+            if (panel != null && panel.activeInHierarchy && !IsAchievementZoomOpen && usingGamepadProvider != null && usingGamepadProvider())
             {
                 GamepadNavigation.Configure(panel);
             }
-            if (restoredFocus != null && eventSystem != null) eventSystem.SetSelectedGameObject(restoredFocus);
+            lastFocusedCard = null;
+            if (!IsAchievementZoomOpen && restoredFocus != null && eventSystem != null)
+                eventSystem.SetSelectedGameObject(restoredFocus);
         }
 
         private void BuildAchievementEntries(ProgressionModel model, Color accent)
@@ -448,7 +481,8 @@ namespace EachOneCoin.Gameplay.Codex
             achievementZoomImage.sprite = selected.Icon;
             achievementZoomPanel.SetActive(true);
             GamepadNavigation.Configure(achievementZoomPanel);
-            if (EventSystem.current != null && achievementZoomCloseButton != null) EventSystem.current.SetSelectedGameObject(achievementZoomCloseButton.gameObject);
+            if (usingGamepadProvider != null && usingGamepadProvider() && EventSystem.current != null && achievementZoomCloseButton != null)
+                EventSystem.current.SetSelectedGameObject(achievementZoomCloseButton.gameObject);
         }
 
         private void CloseAchievementZoom() => CloseAchievementZoom(true);
@@ -457,10 +491,11 @@ namespace EachOneCoin.Gameplay.Codex
         {
             if (achievementZoomPanel == null || !achievementZoomPanel.activeSelf) return;
             achievementZoomPanel.SetActive(false);
+            if (panel != null && panel.activeInHierarchy) GamepadNavigation.Configure(panel);
             if (restoreFocus && EventSystem.current != null)
             {
                 var target = focusBeforeZoom != null && focusBeforeZoom.activeInHierarchy ? focusBeforeZoom : achievementImageButton != null ? achievementImageButton.gameObject : null;
-                EventSystem.current.SetSelectedGameObject(target);
+                if (GamepadNavigation.OnPage(panel, target)) EventSystem.current.SetSelectedGameObject(target);
             }
             focusBeforeZoom = null;
         }
@@ -533,7 +568,12 @@ namespace EachOneCoin.Gameplay.Codex
             if (detailLoreText != null) detailLoreText.text = entry.PendingReveal || revealing ? string.Empty : entry.Lore ?? string.Empty;
             if (achievementLoreText != null) achievementLoreText.text = entry.PendingReveal || revealing ? string.Empty : entry.Lore ?? string.Empty;
             if (mapLoreText != null) mapLoreText.text = entry.Lore ?? string.Empty;
-            if (achievementImageButton != null) achievementImageButton.interactable = achievement && entry.Unlocked && !entry.PendingReveal && !revealing && entry.Icon != null;
+            bool canZoom = achievement && entry.Unlocked && !entry.PendingReveal && !revealing && entry.Icon != null;
+            if (achievementImageButton != null && achievementImageButton.interactable != canZoom)
+            {
+                achievementImageButton.interactable = canZoom;
+                if (!IsAchievementZoomOpen && usingGamepadProvider != null && usingGamepadProvider()) GamepadNavigation.Configure(panel);
+            }
             if (detailImage != null) { detailImage.sprite = entry.Icon; detailImage.enabled = !achievement && !mapPreview && entry.Icon != null; }
             if (mapPreview)
             {
@@ -671,6 +711,24 @@ namespace EachOneCoin.Gameplay.Codex
             }
         }
 
+        public bool ChangeTab(int direction)
+        {
+            if (!IsOpen || !panel.activeInHierarchy || IsAchievementZoomOpen || direction == 0 || tabButtons == null) return false;
+            int count = Mathf.Min(4, tabButtons.Length);
+            int from = (int)activeCategory;
+            for (int step = 1; step < count; step++)
+            {
+                int index = (from + Math.Sign(direction) * step + count) % count;
+                var tab = tabButtons[index];
+                if (!GamepadNavigation.Eligible(tab)) continue;
+                HandleTabButtonClicked((CodexCategory)index);
+                // Rebuilding the card list can restore an old card; the new tab owns shoulder input.
+                if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(tab.gameObject);
+                return true;
+            }
+            return false;
+        }
+
         private void HandleTabButtonClicked(CodexCategory category)
         {
             if (category != activeCategory && IsOpen)
@@ -704,6 +762,8 @@ namespace EachOneCoin.Gameplay.Codex
                 for (int i = 0; i < tabButtons.Length && i < 4; i++)
                 {
                     if (tabButtons[i] == null) continue;
+                    if ((Application.isMobilePlatform || TouchSettings.TouchControlsAvailable) && tabButtons[i].targetGraphic != null)
+                        tabButtons[i].targetGraphic.raycastPadding = new Vector4(0, -5, 0, -5);
                     CodexCategory cat = (CodexCategory)i;
                     tabButtons[i].onClick.AddListener(() => HandleTabButtonClicked(cat));
                 }

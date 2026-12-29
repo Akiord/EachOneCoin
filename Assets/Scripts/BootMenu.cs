@@ -164,8 +164,12 @@ public class BootMenu : MonoBehaviour, IBootUiAudioService, IBootHistoryHost, IB
     }
 
     private void OnInputModeChanged(InputDeviceKind device) { usingGamepad = device == InputDeviceKind.Gamepad; Refresh(); }
+    private readonly GamepadNavigation.PageFocus navigationFocus = new GamepadNavigation.PageFocus();
+    private Button quitCancelButton;
+
     private void Refresh()
     {
+        navigationFocus.Remember();
         bool mainVisible = navState.IsMainVisible;
         bool modalOverMain = !mainVisible
             && (navState.IsPageOpen(BootMenuPage.Settings) || navState.IsPageOpen(BootMenuPage.QuitConfirm))
@@ -195,11 +199,10 @@ public class BootMenu : MonoBehaviour, IBootUiAudioService, IBootHistoryHost, IB
         if (transitionHost != null) transitionHost.NotifyMainMenuVisibility(mainVisible);
         if (EventSystem.current != null)
         {
-            EventSystem.current.sendNavigationEvents = usingGamepad && Application.isFocused;
-            EventSystem.current.SetSelectedGameObject(null);
-            var active = GetActiveNavigationPanel();
-            if (usingGamepad) GamepadNavigation.Configure(active);
-            GamepadNavigation.EnsureFocus(active, usingGamepad);
+            EventSystem.current.sendNavigationEvents = usingGamepad && Application.isFocused && !CapturingBinding;
+            var page = GetActiveNavigationPanel();
+            if (!EditingWardrobeName)
+                navigationFocus.Refresh(page, usingGamepad && Application.isFocused, page == quitConfirmPanel && quitCancelButton != null ? quitCancelButton.gameObject : null);
         }
         bool hideMainPrompts = mainVisible && !usingGamepad && transitionHost != null && (transitionHost.ThemeConfig == null || !transitionHost.ThemeConfig.showControlPromptsOnMainMenu);
         bool showBackPrompt = navState.IsPageOpen(BootMenuPage.Settings)
@@ -225,25 +228,47 @@ public class BootMenu : MonoBehaviour, IBootUiAudioService, IBootHistoryHost, IB
                 return codexUi != null
                     ? (codexUi.IsAchievementZoomOpen ? codexUi.AchievementZoomPanel : codexUi.Panel)
                     : null;
-            case BootMenuPage.LanRoom:
-            case BootMenuPage.Wardrobe: return null;
+            case BootMenuPage.LanRoom: return lanRoom != null ? lanRoom.Panel : null;
+            case BootMenuPage.Wardrobe: return wardrobe != null && !wardrobe.IsEditingName ? wardrobe.Panel : null;
             case BootMenuPage.QuitConfirm: return quitConfirmPanel;
             case BootMenuPage.Settings: return settingsPanel;
             default: return startPanel;
         }
     }
+    private bool EditingWardrobeName => navState.CurrentPage == BootMenuPage.Wardrobe && wardrobe != null && wardrobe.IsEditingName;
+    private bool CapturingBinding => keyboardBindingsPanel != null && keyboardBindingsPanel.IsOpen && keyboardBindingsPanel.IsCapturing;
+
     private void LateUpdate()
     {
-        BootMenuPage page = navState.CurrentPage;
-        if (page == BootMenuPage.LanRoom || page == BootMenuPage.Wardrobe || page == BootMenuPage.Codex) return;
-        GamepadNavigation.EnsureFocus(GetActiveNavigationPanel(), usingGamepad);
+        if (CapturingBinding || EditingWardrobeName) return;
+        navigationFocus.Maintain(GetActiveNavigationPanel(), usingGamepad && Application.isFocused);
     }
+    private void StepMenuPage(int step)
+    {
+        if (step == 0 || CapturingBinding || navState.IsSettingsSubModalOpen) return;
+        switch (navState.CurrentPage)
+        {
+            case BootMenuPage.Wardrobe:
+                if (wardrobe != null) wardrobe.ChangePage(step);
+                break;
+            case BootMenuPage.Codex:
+                if (codexUi != null) codexUi.ChangeTab(step);
+                break;
+            case BootMenuPage.Settings:
+                if (settingsPanel != null && GetActiveNavigationPanel() == settingsPanel
+                    && settingsPanel.TryGetComponent<SettingsTabsView>(out var tabs))
+                    tabs.ChangeTab(step);
+                break;
+        }
+    }
+
     private void Update()
     {
         if (!Application.isFocused || SceneTransitionOverlay.BlocksGameplay) return;
         if (transitionHost != null && transitionHost.IsTransitionLocked) return;
         if (Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.JoystickButton7) || Input.GetKeyDown(KeyCode.JoystickButton1))
         {
+            if (GamepadDropdownFocus.HandleBack(settingsPanel)) return;
             if (historySettingsView != null && historySettingsView.IsConfirmOpen)
             {
                 historySettingsView.CancelConfirmation();
@@ -289,6 +314,10 @@ public class BootMenu : MonoBehaviour, IBootUiAudioService, IBootHistoryHost, IB
                         break;
                 }
             }
+        }
+        else
+        {
+            StepMenuPage(GamepadNavigation.ReadPageStep());
         }
     }
     public bool PlayUiSound(string key) => gameAudio != null && gameAudio.PlaySound(key);
@@ -353,8 +382,6 @@ public class BootMenu : MonoBehaviour, IBootUiAudioService, IBootHistoryHost, IB
     {
         navState.SetPageOpen(BootMenuPage.SinglePlayer, open);
         Refresh();
-        if (!open && navState.IsMainVisible && usingGamepad && startButton != null && EventSystem.current != null)
-            EventSystem.current.SetSelectedGameObject(startButton.gameObject);
     }
     public void OpenWardrobe()
     {
@@ -375,8 +402,6 @@ public class BootMenu : MonoBehaviour, IBootUiAudioService, IBootHistoryHost, IB
     {
         navState.SetPageOpen(BootMenuPage.Wardrobe, open);
         Refresh();
-        if (!open && navState.IsMainVisible && usingGamepad && wardrobeButton != null && EventSystem.current != null)
-            EventSystem.current.SetSelectedGameObject(wardrobeButton.gameObject);
     }
     public void StartGame()
     {
@@ -486,6 +511,15 @@ public class BootMenu : MonoBehaviour, IBootUiAudioService, IBootHistoryHost, IB
     public void OpenQuitConfirmationImmediate()
     {
         if (!navState.CanOpenRootPage(BootMenuPage.QuitConfirm)) return;
+        if (quitConfirmPanel != null && quitCancelButton == null)
+        {
+            foreach (var button in quitConfirmPanel.GetComponentsInChildren<Button>(true))
+            {
+                if (button.name != "CancelButton") continue;
+                quitCancelButton = button;
+                break;
+            }
+        }
         navState.SetPageOpen(BootMenuPage.QuitConfirm, true);
         Refresh();
     }
@@ -493,7 +527,7 @@ public class BootMenu : MonoBehaviour, IBootUiAudioService, IBootHistoryHost, IB
     {
         navState.SetPageOpen(BootMenuPage.QuitConfirm, false);
         Refresh();
-        if (usingGamepad && quitButton != null && EventSystem.current != null) EventSystem.current.SetSelectedGameObject(quitButton.gameObject);
+        if (usingGamepad && GamepadNavigation.Eligible(quitButton) && EventSystem.current != null) EventSystem.current.SetSelectedGameObject(quitButton.gameObject);
     }
     public void ConfirmQuit()
     {

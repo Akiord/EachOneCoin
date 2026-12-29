@@ -9,7 +9,7 @@ namespace EachOneCoin.Gameplay.UI
     /// 直接同步 AimAssistSettings.Strength 与隐藏的 AimAssistDropdown，兼顾既有测试与持久化契约。
     /// </summary>
     [DisallowMultipleComponent]
-    public sealed class AimAssistSegmentedView : MonoBehaviour
+    public sealed class AimAssistSegmentedView : MonoBehaviour, IGamepadFocusRow
     {
         [SerializeField] private TMP_Dropdown backingDropdown;
         [SerializeField] private Button[] segmentButtons;
@@ -64,6 +64,18 @@ namespace EachOneCoin.Gameplay.UI
                 }
             }
         }
+
+        public bool IsEntry(Selectable control)
+            => System.Array.IndexOf(segmentButtons, control as Button) == (int)AimAssistSettings.Strength;
+
+        public void Focus(Selectable control)
+        {
+            int index = System.Array.IndexOf(segmentButtons, control as Button);
+            if (index >= 0 && !IsEntry(control)) SelectIndex(index);
+        }
+
+        public void ShowFocus(Selectable control, bool focused) { }
+        public void Confirm(Selectable control) { } // Button.onClick already commits the value.
 
         public void SelectIndex(int index)
         {

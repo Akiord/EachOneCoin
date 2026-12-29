@@ -67,6 +67,18 @@ namespace EachOneCoin.Tests
                 var titleField = uiType.GetField("detailTitleText", hidden);
                 var selectCategory = uiType.GetMethod("SelectCategory");
                 var setSelected = eventType.GetMethod("SetSelectedGameObject", new[] { typeof(GameObject) });
+                var buttons = (Array)uiType.GetField("tabButtons", hidden).GetValue(ui);
+                var categoryField = uiType.GetField("activeCategory", hidden);
+                bool Step(int direction) => (bool)uiType.GetMethod("ChangeTab").Invoke(ui, new object[] { direction });
+                selectCategory.Invoke(ui, new object[] { CodexCategory.Achievements });
+                foreach (int direction in new[] { -1, 1, 1, 1, 1, 1 })
+                {
+                    int current = (int)categoryField.GetValue(ui);
+                    int next = (current + 4 + direction) % 4;
+                    Assert.IsTrue(Step(direction));
+                    Assert.AreEqual(next, (int)categoryField.GetValue(ui));
+                    Assert.AreSame(((Component)buttons.GetValue(next)).gameObject, selectedProperty.GetValue(eventSystem));
+                }
                 string Text(object text) => (string)text.GetType().GetProperty("text").GetValue(text);
                 string Detail() => Text(titleField.GetValue(ui));
                 IList Cards() => (IList)cardsField.GetValue(ui);
@@ -113,6 +125,9 @@ namespace EachOneCoin.Tests
                 Assert.AreEqual(1f, (float)image.GetType().GetProperty("fillAmount").GetValue(image));
                 openZoom.Invoke(ui, null);
                 Assert.IsTrue(zoom.activeSelf, "revealed achievement can be enlarged");
+                Assert.IsFalse(Step(1), "RB must not close the zoom overlay");
+                Assert.IsFalse(Step(-1), "LB must not close the zoom overlay");
+                Assert.IsTrue(zoom.activeSelf);
                 Assert.AreSame(rules[0].image, zoomImage.GetType().GetProperty("sprite").GetValue(zoomImage));
                 ClickZoomClose();
                 Assert.IsFalse(zoom.activeSelf, "click closes enlarged image");

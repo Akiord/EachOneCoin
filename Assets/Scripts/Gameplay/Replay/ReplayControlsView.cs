@@ -87,10 +87,15 @@ namespace EachOneCoin.Gameplay.Replay
             if (player != null) player.SetPlaybackSpeed(Speeds[speedIndex]);
         }
 
+        private readonly GamepadNavigation.PageFocus navigationFocus = new GamepadNavigation.PageFocus();
+
         private void LateUpdate()
         {
             var input = InputDeviceTracker.Instance;
-            GamepadNavigation.EnsureFocus(gameObject, input != null && input.UsingGamepad);
+            var events = UnityEngine.EventSystems.EventSystem.current;
+            var selected = events != null ? events.currentSelectedGameObject : null;
+            if (selected != null && selected.activeInHierarchy && !selected.transform.IsChildOf(transform)) return;
+            navigationFocus.Maintain(gameObject, input != null && input.UsingGamepad && Application.isFocused);
         }
 
         private void ReturnToList()
