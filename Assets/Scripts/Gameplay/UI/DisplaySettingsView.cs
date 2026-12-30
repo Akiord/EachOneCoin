@@ -36,9 +36,10 @@ namespace EachOneCoin.Gameplay
         private void Refresh()
         {
             bool desktop = DisplaySettings.IsDesktop;
+            bool web = DisplaySettings.IsWebGL;
             if (frameRateDropdown != null)
             {
-                bool showFps = desktop || DisplaySettings.IsMobile;
+                bool showFps = desktop || DisplaySettings.IsMobile || web;
                 frameRateDropdown.gameObject.SetActive(showFps);
                 if (frameRateRowRoot != null) frameRateRowRoot.SetActive(showFps);
                 frameRates = DisplaySettings.FrameRates(DisplaySettings.IsMobile);
@@ -51,13 +52,13 @@ namespace EachOneCoin.Gameplay
             }
             if (resolutionDropdown != null)
             {
-                resolutionDropdown.gameObject.SetActive(desktop);
-                if (resolutionRowRoot != null) resolutionRowRoot.SetActive(desktop);
-                if (desktop)
+                resolutionDropdown.gameObject.SetActive(desktop || web);
+                if (resolutionRowRoot != null) resolutionRowRoot.SetActive(desktop || web);
+                if (desktop || web)
                 {
                     resolutions = DisplaySettings.Resolutions();
                     var options = new List<string>(resolutions.Length);
-                    foreach (var size in resolutions) options.Add($"{size.x} × {size.y}");
+                    foreach (var size in resolutions) options.Add(web ? $"约 {size.y}p（3D）" : $"{size.x} × {size.y}");
                     resolutionDropdown.ClearOptions();
                     resolutionDropdown.AddOptions(options);
                     resolutionDropdown.interactable = resolutions.Length > 0;

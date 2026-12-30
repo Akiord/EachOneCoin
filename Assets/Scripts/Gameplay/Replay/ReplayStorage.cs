@@ -2,12 +2,24 @@ using System;
 using System.IO;
 using System.Text;
 using System.Threading.Tasks;
+#if UNITY_WEBGL && !UNITY_EDITOR
+using System.Runtime.InteropServices;
+#endif
 using UnityEngine;
 
 namespace EachOneCoin.Gameplay.Replay
 {
     public static class ReplayStorage
     {
+#if UNITY_WEBGL && !UNITY_EDITOR
+        [DllImport("__Internal")] private static extern void JS_FileSystem_Sync();
+#endif
+        internal static void SyncWebStorage()
+        {
+#if UNITY_WEBGL && !UNITY_EDITOR
+            JS_FileSystem_Sync();
+#endif
+        }
         public const int MaximumBytes = 16 * 1024 * 1024;
         public const int MaximumGridCells = 65536;
         public static string LastSaveWarning { get; private set; }
@@ -158,12 +170,19 @@ namespace EachOneCoin.Gameplay.Replay
         {
             string version = Application.version;
             string directory = DirectoryPath;
+#if UNITY_WEBGL && !UNITY_EDITOR
+            var webResult = new SaveResult();
+            webResult.success = TrySaveToDirectory(data, version, directory, out webResult.path, out webResult.error);
+            if (webResult.success) SyncWebStorage();
+            return Task.FromResult(webResult);
+#else
             return Task.Run(() =>
             {
                 var result = new SaveResult();
                 result.success = TrySaveToDirectory(data, version, directory, out result.path, out result.error);
                 return result;
             });
+#endif
         }
 
         public static void ReportSaveResult(SaveResult result)

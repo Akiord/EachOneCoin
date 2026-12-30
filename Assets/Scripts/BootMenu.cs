@@ -30,6 +30,7 @@ public class BootMenu : MonoBehaviour, IBootUiAudioService, IBootHistoryHost, IB
     private bool usingGamepad;
     private bool showPrompts;
     private bool initialized;
+    private bool webGlLanNotice;
     private IBootTransitionHost transitionHost;
     private CodexUI codexUi;
     private PlayerHistorySettingsView historySettingsView;
@@ -56,6 +57,7 @@ public class BootMenu : MonoBehaviour, IBootUiAudioService, IBootHistoryHost, IB
 
     private void Awake()
     {
+        if (DisplaySettings.IsWebGL && quitButton != null) quitButton.gameObject.SetActive(false);
         showPrompts = PlayerPrefs.GetInt("GameUI.ShowPrompts", 1) != 0;
         if (promptsToggle != null) promptsToggle.SetIsOnWithoutNotify(showPrompts);
         InitializeJoystickModeOption();
@@ -110,6 +112,7 @@ public class BootMenu : MonoBehaviour, IBootUiAudioService, IBootHistoryHost, IB
             OpenWardrobeImmediate = OpenWardrobeImmediate,
             OpenSinglePlayerMenu = OpenSinglePlayerMenu,
             OpenLanRoom = () => { if (lanRoom != null) lanRoom.Open(); },
+            ShowWebGlLanUnavailable = ShowWebGlLanUnavailable,
             OpenCodexImmediate = () => { if (codexUi != null) codexUi.Open(); },
             OnCodexOpenChanged = SetCodexOpen,
             IsUsingGamepad = () => usingGamepad,
@@ -533,10 +536,37 @@ public class BootMenu : MonoBehaviour, IBootUiAudioService, IBootHistoryHost, IB
         navState.SetPageOpen(BootMenuPage.QuitConfirm, true);
         Refresh();
     }
+    private void ShowWebGlLanUnavailable()
+    {
+        if (quitConfirmPanel == null || !navState.CanOpenRootPage(BootMenuPage.QuitConfirm)) return;
+        webGlLanNotice = true;
+        foreach (var label in quitConfirmPanel.GetComponentsInChildren<TMP_Text>(true))
+        {
+            if (label.name == "Title") label.text = "联机模式在WebGL平台不可用，请使用其他方式";
+            else if (label.name == "HeaderTitle") label.text = "提示";
+            else if (label.name == "EnLabel") label.text = "NOTICE";
+        }
+        foreach (var button in quitConfirmPanel.GetComponentsInChildren<Button>(true))
+        {
+            if (button.name == "ConfirmButton") button.gameObject.SetActive(false);
+            if (button.name == "CancelButton")
+            {
+                var label = button.GetComponentInChildren<TMP_Text>(true);
+                if (label != null) label.text = "确定";
+            }
+        }
+        OpenQuitConfirmationImmediate();
+    }
     public void CancelQuit()
     {
         navState.SetPageOpen(BootMenuPage.QuitConfirm, false);
         Refresh();
+        if (webGlLanNotice)
+        {
+            webGlLanNotice = false;
+            if (usingGamepad && GamepadNavigation.Eligible(startButton) && EventSystem.current != null) EventSystem.current.SetSelectedGameObject(startButton.gameObject);
+            return;
+        }
         if (usingGamepad && GamepadNavigation.Eligible(quitButton) && EventSystem.current != null) EventSystem.current.SetSelectedGameObject(quitButton.gameObject);
     }
     public void ConfirmQuit()

@@ -73,6 +73,7 @@ namespace EachOneCoin.Gameplay.Boot
         public Action OpenWardrobeImmediate;
         public Action OpenSinglePlayerMenu;
         public Action OpenLanRoom;
+        public Action ShowWebGlLanUnavailable;
         public Action OpenCodexImmediate;
         public Action<bool> OnCodexOpenChanged;
         public Func<bool> IsUsingGamepad;

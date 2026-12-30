@@ -138,7 +138,11 @@ namespace EachOneCoin.Gameplay.Replay
                 if (!ReadFavorites(out var favorites, out error)) return false;
                 string name = Path.GetFileName(path);
                 if (favorite && !favorites.Contains(name) && favorites.Count >= MaximumFavorites) { error = "最多收藏 10 个录像"; return false; }
-                if (favorite ? favorites.Add(name) : favorites.Remove(name)) WriteFavorites(favorites);
+                if (favorite ? favorites.Add(name) : favorites.Remove(name))
+                {
+                    WriteFavorites(favorites);
+                    ReplayStorage.SyncWebStorage();
+                }
                 return true;
             }
             catch (Exception e) when (e is IOException || e is UnauthorizedAccessException || e is ArgumentException || e is NotSupportedException)
@@ -158,7 +162,9 @@ namespace EachOneCoin.Gameplay.Replay
                 if (!IsLibraryPath(path) || !File.Exists(path)) { error = "录像文件不存在"; return false; }
                 if (!ReadFavorites(out var favorites, out error)) return false;
                 File.Delete(path);
+                ReplayStorage.SyncWebStorage();
                 if (favorites.Remove(Path.GetFileName(path))) WriteFavorites(favorites);
+                ReplayStorage.SyncWebStorage();
                 return true;
             }
             catch (Exception e) when (e is IOException || e is UnauthorizedAccessException || e is ArgumentException || e is NotSupportedException)

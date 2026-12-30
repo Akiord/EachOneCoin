@@ -353,12 +353,18 @@ namespace EachOneCoin.Gameplay.Replay
         {
             try
             {
+#if UNITY_WEBGL && !UNITY_EDITOR
+                await System.Threading.Tasks.Task.Yield();
+                var loaded = new LoadedReplay();
+                loaded.valid = ReplayStorage.TryLoadForVersion(path, version, out loaded.data, out loaded.error);
+#else
                 var loaded = await System.Threading.Tasks.Task.Run(() =>
                 {
                     var result = new LoadedReplay();
                     result.valid = ReplayStorage.TryLoadForVersion(path, version, out result.data, out result.error);
                     return result;
                 });
+#endif
                 if (this == null || !summaries.TryGetValue(path, out var current) || !ReferenceEquals(current, summary)) return;
                 var file = new FileInfo(path);
                 if (!file.Exists || file.Length != summary.length || file.LastWriteTimeUtc != summary.modifiedUtc)

@@ -284,6 +284,11 @@ namespace EachOneCoin.Gameplay.Boot
         {
             if (IsTransitionLocked) return;
             BootPlayMode mode = CurrentPlayMode;
+            if (DisplaySettings.IsWebGL && mode == BootPlayMode.Lan)
+            {
+                hostBindings?.ShowWebGlLanUnavailable?.Invoke();
+                return;
+            }
             if (!Application.isPlaying || !gameObject.activeInHierarchy)
             {
                 if (mode == BootPlayMode.Lan)
