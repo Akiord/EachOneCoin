@@ -87,6 +87,8 @@ namespace EachOneCoin.Gameplay.UI
                 backingDropdown.RefreshShownValue();
             }
             ApplySelectionVisual(clamped);
+            var scope = GetComponentInParent<GamepadFocusScope>();
+            if (scope != null) scope.Relink();
         }
 
         public void RefreshFromSettings()

@@ -69,7 +69,7 @@ namespace EachOneCoin.Editor
                 string key = keys[i];
                 var content = body.Find(key + "Page") as RectTransform;
                 if (content == null) content = Layout(body, key + "Page", true);
-                LayoutPage(content, i == 0);
+                LayoutPage(content);
                 for (int row = breaks[i]; row < breaks[i + 1]; row++)
                 {
                     var rowRoot = BootSetupCommon.FindDeepChild(body, Settings[row][0]);
@@ -151,21 +151,17 @@ namespace EachOneCoin.Editor
             }
         }
 
-        private static void LayoutPage(RectTransform content, bool wide)
+        private static void LayoutPage(RectTransform content)
         {
-            if (wide)
-            {
-                content.GetComponent<VerticalLayoutGroup>().spacing = 6;
-                return;
-            }
-            // A grid packs only visible rows, including platform-specific options.
-            var stack = content.GetComponent<VerticalLayoutGroup>();
-            if (stack != null) Object.DestroyImmediate(stack);
-            var grid = content.GetComponent<GridLayoutGroup>() ?? content.gameObject.AddComponent<GridLayoutGroup>();
-            grid.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
-            grid.constraintCount = 2;
-            grid.cellSize = new Vector2(334, 42);
-            grid.spacing = new Vector2(32, 6);
+            var grid = content.GetComponent<GridLayoutGroup>();
+            if (grid != null) Object.DestroyImmediate(grid);
+            var stack = content.GetComponent<VerticalLayoutGroup>() ?? content.gameObject.AddComponent<VerticalLayoutGroup>();
+            stack.spacing = 6;
+            stack.childAlignment = TextAnchor.UpperCenter;
+            stack.childControlWidth = true;
+            stack.childControlHeight = true;
+            stack.childForceExpandWidth = true;
+            stack.childForceExpandHeight = false;
         }
 
         private static RectTransform Layout(Transform parent, string name, bool vertical)

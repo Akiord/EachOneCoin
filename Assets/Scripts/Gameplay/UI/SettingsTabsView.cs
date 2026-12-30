@@ -134,6 +134,13 @@ public sealed class SettingsTabsView : MonoBehaviour
         scope.Rebuild();
         if (!navigate || events == null) return;
         var remembered = tabs[index].saved;
+        if (remembered != null)
+        {
+            var segments = remembered.GetComponentInParent<EachOneCoin.Gameplay.UI.AimAssistSegmentedView>();
+            if (segments != null)
+                foreach (var button in segments.GetComponentsInChildren<Button>())
+                    if (segments.IsEntry(button)) { remembered = button.gameObject; break; }
+        }
         var target = GamepadNavigation.OnPage(gameObject, remembered) ? remembered
             : scope.First != null ? scope.First.gameObject : null;
         events.SetSelectedGameObject(target);

@@ -112,17 +112,9 @@ namespace EachOneCoin.Tests
                         var root = Get("Body");
                         var content = root.GetChild(i);
                         Assert.That(content.gameObject.activeSelf, Is.True);
-                        if (i == 0)
-                            Assert.That(((RectTransform)content.GetChild(0)).rect.width, Is.EqualTo(700).Within(0.5f));
-                        else
-                        {
-                            var grid = content.GetComponent<GridLayoutGroup>();
-                            Assert.That(grid.constraintCount, Is.EqualTo(2));
-                            Assert.That(grid.cellSize, Is.EqualTo(new Vector2(334, 42)));
-                            Assert.That(grid.spacing, Is.EqualTo(new Vector2(32, 6)));
-                            foreach (RectTransform row in content)
-                                if (row.gameObject.activeSelf) Assert.That(row.rect.size, Is.EqualTo(grid.cellSize));
-                        }
+                        foreach (RectTransform row in content)
+                            if (row.gameObject.activeSelf)
+                                Assert.That(row.rect.size, Is.EqualTo(new Vector2(700, 42)));
                         Assert.That(((RectTransform)root.GetChild(i)).rect.height, Is.LessThanOrEqualTo(root.rect.height + 0.5f));
                         Assert.That(Get("BackButton").gameObject.activeInHierarchy, Is.True);
                     }
@@ -161,6 +153,67 @@ namespace EachOneCoin.Tests
                 events.SetSelectedGameObject(previous);
                 UnityEngine.Object.DestroyImmediate(holder);
                 if (temp != null) UnityEngine.Object.DestroyImmediate(temp);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator AimAssist_ReenteringKeepsCurrentStrength()
+        {
+            var settingsType = Type.GetType("EachOneCoin.Gameplay.AimAssistSettings, Assembly-CSharp", true);
+            var strength = settingsType.GetProperty("Strength");
+            var original = strength.GetValue(null);
+            var holder = new GameObject("Aim navigation", typeof(RectTransform), typeof(Canvas));
+            var temporary = EventSystem.current == null ? new GameObject("Aim events", typeof(EventSystem)) : null;
+            var events = EventSystem.current;
+            var previous = events.currentSelectedGameObject;
+            bool navigation = events.sendNavigationEvents;
+            try
+            {
+                events.sendNavigationEvents = true;
+                foreach (string owner in new[] { "Boot", "Arena" })
+                {
+                    var prefab = UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>($"Assets/Prefabs/UI/{owner}/SettingsPanel.prefab");
+                    var page = UnityEngine.Object.Instantiate(prefab, holder.transform, false);
+                    page.SetActive(true);
+                    yield return null;
+                    var tabs = page.GetComponent("SettingsTabsView");
+                    var change = tabs.GetType().GetMethod("ChangeTab");
+                    change.Invoke(tabs, new object[] { 1 });
+                    change.Invoke(tabs, new object[] { 1 });
+                    var controls = page.GetComponentsInChildren<Button>(true);
+                    Button Find(string name) => Array.Find(controls, item => item.name == name);
+                    var prompts = Array.Find(page.GetComponentsInChildren<Selectable>(true), item => item.name == "PromptsToggle");
+                    var segmented = Find("AimSeg0").GetComponentInParent(Type.GetType("EachOneCoin.Gameplay.UI.AimAssistSegmentedView, Assembly-CSharp", true));
+                    var scope = page.GetComponent(Type.GetType("GamepadFocusScope, Assembly-CSharp", true));
+                    for (int i = 0; i < 4; i++)
+                    {
+                        strength.SetValue(null, Enum.ToObject(strength.PropertyType, i));
+                        segmented.GetType().GetMethod("RefreshFromSettings").Invoke(segmented, null);
+                        scope.GetType().GetMethod("Rebuild").Invoke(scope, null);
+                        events.SetSelectedGameObject(prompts.gameObject);
+                        ExecuteEvents.Execute(events.currentSelectedGameObject, new AxisEventData(events) { moveDir = MoveDirection.Up }, ExecuteEvents.moveHandler);
+                        Assert.That(events.currentSelectedGameObject, Is.SameAs(Find("AimSeg" + i).gameObject), owner);
+                        Assert.That(Convert.ToInt32(strength.GetValue(null)), Is.EqualTo(i), owner);
+                    }
+                    events.SetSelectedGameObject(Find("AimSeg0").gameObject);
+                    ExecuteEvents.Execute(events.currentSelectedGameObject, new AxisEventData(events) { moveDir = MoveDirection.Right }, ExecuteEvents.moveHandler);
+                    Assert.That(Convert.ToInt32(strength.GetValue(null)), Is.EqualTo(1), owner);
+                    events.SetSelectedGameObject(prompts.gameObject);
+                    ExecuteEvents.Execute(events.currentSelectedGameObject, new AxisEventData(events) { moveDir = MoveDirection.Up }, ExecuteEvents.moveHandler);
+                    Assert.That(events.currentSelectedGameObject, Is.SameAs(Find("AimSeg1").gameObject), owner);
+                    change.Invoke(tabs, new object[] { -1 });
+                    change.Invoke(tabs, new object[] { 1 });
+                    Assert.That(Convert.ToInt32(strength.GetValue(null)), Is.EqualTo(1), owner);
+                    UnityEngine.Object.DestroyImmediate(page);
+                }
+            }
+            finally
+            {
+                strength.SetValue(null, original);
+                events.SetSelectedGameObject(previous);
+                events.sendNavigationEvents = navigation;
+                UnityEngine.Object.DestroyImmediate(holder);
+                if (temporary != null) UnityEngine.Object.DestroyImmediate(temporary);
             }
         }
 
