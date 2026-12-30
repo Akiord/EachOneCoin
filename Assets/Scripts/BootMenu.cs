@@ -45,6 +45,7 @@ public class BootMenu : MonoBehaviour, IBootUiAudioService, IBootHistoryHost, IB
     public bool UsingGamepad => usingGamepad;
     public bool IsTransitionLocked => transitionHost != null && transitionHost.IsTransitionLocked;
     public BootMenuPage CurrentPage => navState.CurrentPage;
+    public EachOneCoin.Gameplay.Replay.ReplayBrowser Replay => replayBrowser;
     [SerializeField] private ArenaMapCatalog mapCatalog;
     [SerializeField] private ArenaMapDefinition replayMap;
     public ArenaMapDefinition ReplayMap => replayMap;
@@ -245,9 +246,18 @@ public class BootMenu : MonoBehaviour, IBootUiAudioService, IBootHistoryHost, IB
     }
     private void StepMenuPage(int step)
     {
-        if (step == 0 || CapturingBinding || navState.IsSettingsSubModalOpen) return;
+        if (step == 0 || CapturingBinding) return;
+        if (navState.ActiveSettingsSubModal == BootSettingsSubModal.KeyboardBindings)
+        {
+            if (keyboardBindingsPanel != null) keyboardBindingsPanel.StepDevice(step);
+            return;
+        }
+        if (navState.IsSettingsSubModalOpen) return;
         switch (navState.CurrentPage)
         {
+            case BootMenuPage.Replay:
+                if (replayBrowser != null) replayBrowser.ChangePage(step);
+                break;
             case BootMenuPage.Wardrobe:
                 if (wardrobe != null) wardrobe.ChangePage(step);
                 break;

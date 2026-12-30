@@ -733,11 +733,16 @@ namespace EachOneCoin.Gameplay
                 || Input.GetKeyDown(GameplayGamepadBindings.GetButton(GamepadAction.Pause)));
             if ((escapeOrBack || pausePressed) && GamepadDropdownFocus.HandleBack(settingsPanel)) return;
             // Settings owns the shoulders in both local and LAN pause flows, even if Pause was rebound.
-            if (focused && !tutorialModalOpen && !escapeOrBack && settingsOpen && !CapturingBinding
-                && !modalState.IsSettingsSubModalOpen && settingsPanel != null && settingsPanel.activeInHierarchy)
+            if (focused && !tutorialModalOpen && !escapeOrBack && settingsOpen && !CapturingBinding)
             {
                 int step = GamepadNavigation.ReadPageStep();
-                if (step != 0 && settingsPanel.TryGetComponent<SettingsTabsView>(out var tabs))
+                if (step != 0 && modalState.IsKeyboardBindingsOpen && keyboardBindingsPanel != null)
+                {
+                    keyboardBindingsPanel.StepDevice(step);
+                    return;
+                }
+                if (step != 0 && !modalState.IsSettingsSubModalOpen && settingsPanel != null
+                    && settingsPanel.activeInHierarchy && settingsPanel.TryGetComponent<SettingsTabsView>(out var tabs))
                 {
                     tabs.ChangeTab(step);
                     return;

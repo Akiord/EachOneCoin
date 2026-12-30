@@ -15,13 +15,21 @@ public sealed class SettingsTabsView : MonoBehaviour
     {
         public Button button;
         public TMP_Text label;
+        public Image underline;
         public GameObject content;
         [NonSerialized] public GamepadFocusItem[] items;
         [NonSerialized] public GameObject saved;
+
+        public void SetSelected(bool selected, Color inactive)
+        {
+            underline.enabled = selected;
+            label.color = selected ? underline.color : inactive;
+        }
     }
 
     [SerializeField] private Tab[] tabs;
     [SerializeField] private GameObject shoulderHint;
+    [SerializeField] private Color inactiveInk;
     private GamepadFocusScope scope;
     private PlayerHistorySettingsView history;
     private int index;
@@ -45,18 +53,19 @@ public sealed class SettingsTabsView : MonoBehaviour
         }
     }
 
-    // Keep the existing safe-area fitter in charge of aspect ratio and screen rotation.
-    // Touch uses a larger fraction of the available height, even with a controller connected.
+    // Use the bindings panel's safe-area scale even during touch preview.
     private void ApplyTouchLayout()
     {
-        var stage = tabs[0].button.GetComponentInParent<BootProportionalStageFitter>();
-        if (stage != null)
-            stage.Configure(BootProportionalStageFitter.FitMode.StageBox, new Vector2(760, 510), 0.1f, 2.5f);
+        // Expand keycap artwork to the full row without hitting adjacent rows.
         foreach (var section in tabs)
         {
-            section.button.GetComponent<LayoutElement>().preferredHeight = 54;
-            section.button.image.raycastPadding = new Vector4(0, -6, 0, -6);
-            section.label.fontSize = 18;
+            foreach (var item in section.content.GetComponentsInChildren<GamepadFocusItem>(true))
+            {
+                var control = item.Control;
+                if ((control is TMP_Dropdown || control.name.StartsWith("AimSeg", StringComparison.Ordinal))
+                    && control.TryGetComponent<Graphic>(out var hit))
+                    hit.raycastPadding = new Vector4(0, -7, 0, -7);
+            }
         }
     }
 
@@ -120,8 +129,7 @@ public sealed class SettingsTabsView : MonoBehaviour
             bool selected = i == index;
             var tab = tabs[i];
             tab.content.SetActive(selected && tab.button.gameObject.activeSelf);
-            tab.button.image.color = selected ? new Color32(28, 94, 227, 255) : new Color32(54, 48, 36, 16);
-            tab.label.color = selected ? new Color32(255, 252, 244, 255) : new Color32(65, 58, 48, 255);
+            tab.SetSelected(selected, inactiveInk);
         }
         scope.Rebuild();
         if (!navigate || events == null) return;
@@ -155,10 +163,12 @@ public sealed class SettingsTabsView : MonoBehaviour
     }
 
 #if UNITY_EDITOR
-    public void Bind(Tab[] sections, GameObject hint)
+    public void Bind(Tab[] sections, GameObject hint, Color inactive)
     {
         tabs = sections;
         shoulderHint = hint;
+        inactiveInk = inactive;
+        for (int i = 0; i < tabs.Length; i++) tabs[i].SetSelected(i == 0, inactiveInk);
     }
 #endif
 }

@@ -19,6 +19,52 @@ namespace EachOneCoin.Tests
         }
 
         [Test]
+        public void ReplayPaging_ClampsShortPageAndBlocksConfirmation()
+        {
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/UI/Boot/ReplayPanel.prefab");
+            var panel = UnityEngine.Object.Instantiate(prefab);
+            try
+            {
+                var browserType = Type.GetType("EachOneCoin.Gameplay.Replay.ReplayBrowser, Assembly-CSharp", true);
+                var browser = panel.AddComponent(browserType);
+                const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+                void Set(string field, object value) => browserType.GetField(field, flags).SetValue(browser, value);
+                void Step(int direction) => browserType.GetMethod("ChangePage").Invoke(browser, new object[] { direction });
+                int Page() => (int)browserType.GetField("page", flags).GetValue(browser);
+                var rows = Array.ConvertAll(new[] { 0, 1, 2, 3, 4, 5 }, i => panel.transform.Find("ReplayRow" + i).GetComponent<Button>());
+                var next = panel.transform.Find("Next").GetComponent<Button>();
+                Set("panel", panel);
+                Set("rows", rows);
+                Set("next", next);
+                Set("previous", panel.transform.Find("Previous").GetComponent<Button>());
+                browserType.GetMethod("Initialize").Invoke(browser, new object[] { null });
+                panel.SetActive(true);
+                Assert.NotNull(browserType.GetProperty("ReturnFold").GetValue(browser));
+                Step(1);
+                Assert.AreEqual(0, Page());
+                Set("paths", Array.ConvertAll(new int[7], _ => Guid.NewGuid().ToString("N") + ".missing"));
+                Step(-1);
+                Assert.AreEqual(0, Page());
+                Step(1);
+                Assert.AreEqual(1, Page());
+                Assert.IsFalse(next.interactable);
+                Assert.IsTrue(rows[0].gameObject.activeSelf);
+                Assert.IsFalse(rows[1].gameObject.activeSelf);
+                Step(1);
+                Assert.AreEqual(1, Page());
+                var dialog = panel.transform.Find("DeleteConfirmation").gameObject;
+                dialog.SetActive(true);
+                Step(-1);
+                Assert.AreEqual(1, Page());
+                dialog.SetActive(false);
+                Step(-1);
+                Assert.AreEqual(0, Page());
+                Assert.IsTrue(rows[5].gameObject.activeSelf);
+            }
+            finally { UnityEngine.Object.DestroyImmediate(panel); }
+        }
+
+        [Test]
         public void ReplayPanel_HasAllConfiguredButtons()
         {
             var prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/UI/Boot/ReplayPanel.prefab");

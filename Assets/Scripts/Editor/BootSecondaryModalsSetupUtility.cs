@@ -11,7 +11,7 @@ namespace EachOneCoin.Editor
 {
     /// <summary>
     /// 阶段 2 二级弹窗（SettingsPanel / QuitConfirmPanel / KeyboardBindingsPanel）纸艺原地重塑工具。
-    /// 1:1 对齐 HTML 1600x900 基准单列活版排版，严禁销毁重建既有节点以保持 fileID 与持久事件完整。
+    /// 设置页以按键页的双列布局为基准，严禁销毁重建既有节点以保持 fileID 与持久事件完整。
     /// </summary>
     public static class BootSecondaryModalsSetupUtility
     {
@@ -102,7 +102,7 @@ namespace EachOneCoin.Editor
         }
 
         /// <summary>
-        /// Boot/SettingsPanel 与 Arena/SettingsPanel 共享的 1:1 HTML 单列活版设置卡装配入口。
+        /// Boot/SettingsPanel 与 Arena/SettingsPanel 共享的双列设置卡装配入口。
         /// </summary>
         public static void ApplySettingsPanelContent(
             GameObject root,
@@ -153,13 +153,13 @@ namespace EachOneCoin.Editor
                 if (rescued[i] != null) rescued[i].SetParent(root.transform, false);
             }
 
-            // 2. 搭建 1600x900 StageBox + 580px 宽自适应高度活版卡壳
+            // 2. 搭建 1600×900 StageBox 与 760×440 设置卡
             UiPaperKitCommon.BuildLetterpressShell(
                 root,
                 kit,
                 UiPaperKitCommon.DefaultReferenceSize,
-                new Vector2(580f, 520f),
-                UiPaperKitCommon.Amber,
+                new Vector2(760f, 440f),
+                UiPaperKitCommon.Cobalt,
                 out _,
                 out RectTransform cardRoot,
                 out LetterpressModalViewRefs modalRefs);
@@ -195,11 +195,11 @@ namespace EachOneCoin.Editor
 
             UiPaperKitCommon.CreateLayoutDivider(cardRoot, "TopDivider");
 
-            // 4. 单列正文区 (.lp-body: padding 18 28, gap 13)
-            RectTransform bodyRt = CreateLayoutGroupRow(cardRoot, "Body", new RectOffset(28, 28, 18, 18), 13f, true);
+            // 4. 正文区，分页与列宽由 GamepadFocusSetup.ConfigureSettings 设置
+            RectTransform bodyRt = CreateLayoutGroupRow(cardRoot, "Body", new RectOffset(28, 28, 18, 18), 6f, true);
 
             // 4.1 音效音量行
-            RectTransform volRow = CreateSettingsRow(bodyRt, "VolumeRow", 36f, 16f);
+            RectTransform volRow = CreateSettingsRow(bodyRt, "VolumeRow", 42f, 16f);
             if (volLblTr != null)
             {
                 volLblTr.SetParent(volRow, false);
@@ -207,9 +207,9 @@ namespace EachOneCoin.Editor
                 if (lblTmp != null)
                 {
                     lblTmp.text = "音效音量";
-                    UiPaperKitCommon.StyleTmpText(lblTmp, boldFont, 14.5f, UiPaperKitCommon.InkPrimary, TextAlignmentOptions.MidlineLeft, false);
+                    UiPaperKitCommon.StyleTmpText(lblTmp, boldFont, 14f, UiPaperKitCommon.InkPrimary, TextAlignmentOptions.MidlineLeft, false);
                 }
-                ConfigureLayoutElement(volLblTr.gameObject, 108f, 36f, 0f, 0f);
+                ConfigureLayoutElement(volLblTr.gameObject, 108f, 42f, 0f, 0f);
             }
             if (volSliderTr != null)
             {
@@ -221,12 +221,12 @@ namespace EachOneCoin.Editor
             {
                 volValTr.SetParent(volRow, false);
                 var valTmp = volValTr.GetComponent<TMP_Text>();
-                UiPaperKitCommon.StyleTmpText(valTmp, boldFont, 13.5f, UiPaperKitCommon.InkPrimary, TextAlignmentOptions.MidlineRight, false);
-                ConfigureLayoutElement(volValTr.gameObject, 46f, 36f, 0f, 0f);
+                UiPaperKitCommon.StyleTmpText(valTmp, boldFont, 12.5f, UiPaperKitCommon.InkPrimary, TextAlignmentOptions.MidlineRight, false);
+                ConfigureLayoutElement(volValTr.gameObject, 46f, 42f, 0f, 0f);
             }
 
             // 4.1b 背景音乐音量行（挂载并绑定 MusicVolumeSettingsView，Boot 与 Arena 共享）
-            RectTransform musicVolRow = CreateSettingsRow(bodyRt, "MusicVolumeRow", 36f, 16f);
+            RectTransform musicVolRow = CreateSettingsRow(bodyRt, "MusicVolumeRow", 42f, 16f);
             if (musicVolLblTr == null)
             {
                 musicVolLblTr = BootSetupCommon.CreateTmpChild(
@@ -234,7 +234,7 @@ namespace EachOneCoin.Editor
                     "MusicVolumeLabel",
                     "背景音乐音量",
                     boldFont,
-                    14.5f,
+                    14f,
                     UiPaperKitCommon.InkPrimary,
                     TextAlignmentOptions.MidlineLeft).transform;
             }
@@ -245,10 +245,10 @@ namespace EachOneCoin.Editor
                 if (mLblTmp != null)
                 {
                     mLblTmp.text = "背景音乐音量";
-                    UiPaperKitCommon.StyleTmpText(mLblTmp, boldFont, 14.5f, UiPaperKitCommon.InkPrimary, TextAlignmentOptions.MidlineLeft, false);
+                    UiPaperKitCommon.StyleTmpText(mLblTmp, boldFont, 14f, UiPaperKitCommon.InkPrimary, TextAlignmentOptions.MidlineLeft, false);
                 }
             }
-            ConfigureLayoutElement(musicVolLblTr.gameObject, 108f, 36f, 0f, 0f);
+            ConfigureLayoutElement(musicVolLblTr.gameObject, 108f, 42f, 0f, 0f);
 
             Slider musicSlider;
             if (musicVolSliderTr == null)
@@ -272,7 +272,7 @@ namespace EachOneCoin.Editor
                     "MusicVolumeValue",
                     "70%",
                     boldFont,
-                    13.5f,
+                    12.5f,
                     UiPaperKitCommon.InkPrimary,
                     TextAlignmentOptions.MidlineRight);
                 musicVolValTr = musicValTmp.transform;
@@ -281,9 +281,9 @@ namespace EachOneCoin.Editor
             {
                 musicVolValTr.SetParent(musicVolRow, false);
                 musicValTmp = musicVolValTr.GetComponent<TMP_Text>();
-                UiPaperKitCommon.StyleTmpText(musicValTmp, boldFont, 13.5f, UiPaperKitCommon.InkPrimary, TextAlignmentOptions.MidlineRight, false);
+                UiPaperKitCommon.StyleTmpText(musicValTmp, boldFont, 12.5f, UiPaperKitCommon.InkPrimary, TextAlignmentOptions.MidlineRight, false);
             }
-            ConfigureLayoutElement(musicVolValTr.gameObject, 46f, 36f, 0f, 0f);
+            ConfigureLayoutElement(musicVolValTr.gameObject, 46f, 42f, 0f, 0f);
 
             var musicSettingsView = root.GetComponent<MusicVolumeSettingsView>();
             if (musicSettingsView == null) musicSettingsView = root.AddComponent<MusicVolumeSettingsView>();
@@ -297,13 +297,13 @@ namespace EachOneCoin.Editor
             GameObject resRowGo = null;
             if (resDropTr != null)
             {
-                RectTransform resRow = CreateSettingsRow(bodyRt, "ResolutionRow", 36f, 16f);
+                RectTransform resRow = CreateSettingsRow(bodyRt, "ResolutionRow", 42f, 16f);
                 resRowGo = resRow.gameObject;
-                TMP_Text resLbl = BootSetupCommon.CreateTmpChild(resRow, "RowLabel", "分辨率", boldFont, 14.5f, UiPaperKitCommon.InkPrimary, TextAlignmentOptions.MidlineLeft);
-                ConfigureLayoutElement(resLbl.gameObject, 108f, 36f, 1f, 0f);
+                TMP_Text resLbl = BootSetupCommon.CreateTmpChild(resRow, "RowLabel", "分辨率", boldFont, 14f, UiPaperKitCommon.InkPrimary, TextAlignmentOptions.MidlineLeft);
+                ConfigureLayoutElement(resLbl.gameObject, 108f, 42f, 1f, 0f);
 
                 resDropTr.SetParent(resRow, false);
-                ConfigureLayoutElement(resDropTr.gameObject, 176f, 34f, 0f, 0f);
+                ConfigureLayoutElement(resDropTr.gameObject, 176f, 28f, 0f, 0f);
                 UiPaperKitCommon.StylePaperDropdown(resDropTr, kit, regularFont, boldFont);
             }
 
@@ -311,13 +311,13 @@ namespace EachOneCoin.Editor
             GameObject fpsRowGo = null;
             if (fpsDropTr != null)
             {
-                RectTransform fpsRow = CreateSettingsRow(bodyRt, "FrameRateRow", 36f, 16f);
+                RectTransform fpsRow = CreateSettingsRow(bodyRt, "FrameRateRow", 42f, 16f);
                 fpsRowGo = fpsRow.gameObject;
-                TMP_Text fpsLbl = BootSetupCommon.CreateTmpChild(fpsRow, "RowLabel", "帧率上限", boldFont, 14.5f, UiPaperKitCommon.InkPrimary, TextAlignmentOptions.MidlineLeft);
-                ConfigureLayoutElement(fpsLbl.gameObject, 108f, 36f, 1f, 0f);
+                TMP_Text fpsLbl = BootSetupCommon.CreateTmpChild(fpsRow, "RowLabel", "帧率上限", boldFont, 14f, UiPaperKitCommon.InkPrimary, TextAlignmentOptions.MidlineLeft);
+                ConfigureLayoutElement(fpsLbl.gameObject, 108f, 42f, 1f, 0f);
 
                 fpsDropTr.SetParent(fpsRow, false);
-                ConfigureLayoutElement(fpsDropTr.gameObject, 176f, 34f, 0f, 0f);
+                ConfigureLayoutElement(fpsDropTr.gameObject, 176f, 28f, 0f, 0f);
                 UiPaperKitCommon.StylePaperDropdown(fpsDropTr, kit, regularFont, boldFont);
             }
 
@@ -327,16 +327,16 @@ namespace EachOneCoin.Editor
             {
                 fullToggleTr.SetParent(bodyRt, false);
                 fullRowGo = fullToggleTr.gameObject;
-                ConfigureLayoutElement(fullToggleTr.gameObject, -1f, 36f, 1f, 0f);
+                ConfigureLayoutElement(fullToggleTr.gameObject, -1f, 42f, 1f, 0f);
                 UiPaperKitCommon.StylePaperRockerToggle(fullToggleTr, kit, boldFont, regularFont, "全屏", "窗口", true, "全屏显示");
             }
 
             // 4.5 辅助瞄准 4 段直选行（关 / 低 / 中 / 高）
             if (aimDropTr != null)
             {
-                RectTransform aimRow = CreateSettingsRow(bodyRt, "AimAssistRow", 36f, 16f);
-                TMP_Text aimLbl = BootSetupCommon.CreateTmpChild(aimRow, "RowLabel", "辅助瞄准", boldFont, 14.5f, UiPaperKitCommon.InkPrimary, TextAlignmentOptions.MidlineLeft);
-                ConfigureLayoutElement(aimLbl.gameObject, 108f, 36f, 1f, 0f);
+                RectTransform aimRow = CreateSettingsRow(bodyRt, "AimAssistRow", 42f, 16f);
+                TMP_Text aimLbl = BootSetupCommon.CreateTmpChild(aimRow, "RowLabel", "辅助瞄准", boldFont, 14f, UiPaperKitCommon.InkPrimary, TextAlignmentOptions.MidlineLeft);
+                ConfigureLayoutElement(aimLbl.gameObject, 108f, 42f, 1f, 0f);
 
                 BuildAimAssistSegmentedControl(aimRow, aimDropTr.GetComponent<TMP_Dropdown>(), kit, boldFont);
             }
@@ -345,7 +345,7 @@ namespace EachOneCoin.Editor
             if (promptsToggleTr != null)
             {
                 promptsToggleTr.SetParent(bodyRt, false);
-                ConfigureLayoutElement(promptsToggleTr.gameObject, -1f, 36f, 1f, 0f);
+                ConfigureLayoutElement(promptsToggleTr.gameObject, -1f, 42f, 1f, 0f);
                 UiPaperKitCommon.StylePaperRockerToggle(promptsToggleTr, kit, boldFont, regularFont, "显示", "隐藏", true, "显示按键提示");
             }
 
@@ -518,7 +518,7 @@ namespace EachOneCoin.Editor
             hlg.childControlHeight = true;
             hlg.childForceExpandWidth = false;
             hlg.childForceExpandHeight = false;
-            ConfigureLayoutElement(groupGo, 210f, 32f, 0f, 0f);
+            ConfigureLayoutElement(groupGo, 210f, 28f, 0f, 0f);
 
             var buttons = new Button[4];
             var bgs = new Image[4];
@@ -530,7 +530,7 @@ namespace EachOneCoin.Editor
             {
                 var segGo = new GameObject("AimSeg" + i, typeof(RectTransform), typeof(CanvasRenderer), typeof(Image), typeof(Button));
                 segGo.transform.SetParent(groupGo.transform, false);
-                ConfigureLayoutElement(segGo, 48f, 32f, 0f, 0f);
+                ConfigureLayoutElement(segGo, 48f, 28f, 0f, 0f);
 
                 Image bg = segGo.GetComponent<Image>();
                 bg.sprite = kit.CardSmFill;
@@ -552,7 +552,7 @@ namespace EachOneCoin.Editor
                 bottomBar.rectTransform.offsetMax = new Vector2(-1f, 2f);
                 bottomBar.gameObject.SetActive(false);
 
-                TMP_Text lbl = BootSetupCommon.CreateTmpChild(segGo.transform, "Label", AimAssistLabels[i], boldFont, 13f, UiPaperKitCommon.InkSecondary, TextAlignmentOptions.Center);
+                TMP_Text lbl = BootSetupCommon.CreateTmpChild(segGo.transform, "Label", AimAssistLabels[i], boldFont, 12.5f, UiPaperKitCommon.InkSecondary, TextAlignmentOptions.Center);
                 BootSetupCommon.StretchFull(lbl.rectTransform);
 
                 Button btn = segGo.GetComponent<Button>();
@@ -599,7 +599,7 @@ namespace EachOneCoin.Editor
             BootSetupCommon.DestroyChildIfFound(btnTr, "SubLabel");
 
             btnTr.SetParent(bodyRt, false);
-            ConfigureLayoutElement(btnTr.gameObject, -1f, 40f, 1f, 0f);
+            ConfigureLayoutElement(btnTr.gameObject, -1f, 42f, 1f, 0f);
 
             var img = btnTr.GetComponent<Image>();
             if (img != null)
@@ -628,7 +628,7 @@ namespace EachOneCoin.Editor
                 mainLbl.rectTransform.anchorMax = Vector2.one;
                 mainLbl.rectTransform.offsetMin = new Vector2(0f, 0f);
                 mainLbl.rectTransform.offsetMax = new Vector2(-180f, -6f);
-                UiPaperKitCommon.StyleTmpText(mainLbl, boldFont, 14.5f, Color.white, TextAlignmentOptions.MidlineLeft, false);
+                UiPaperKitCommon.StyleTmpText(mainLbl, boldFont, 14f, Color.white, TextAlignmentOptions.MidlineLeft, false);
             }
 
             TMP_Text subLbl = BootSetupCommon.CreateTmpChild(btnTr, "SubLabel", subText, regularFont, 12.5f, UiPaperKitCommon.InkMuted, TextAlignmentOptions.MidlineRight);
@@ -825,7 +825,7 @@ namespace EachOneCoin.Editor
                     true);
                 if (copyTmp != null)
                 {
-                    copyTmp.text = "确定要退出《一币不让》吗？";
+                    copyTmp.text = "确定要退出《一串金币》吗？";
                     copyTmp.lineSpacing = 8f;
                 }
 
@@ -1012,6 +1012,7 @@ namespace EachOneCoin.Editor
                     EditorUtility.SetDirty(kbPanel);
                 }
 
+                GamepadFocusSetup.ConfigureBindings(root);
                 UiPaperKitCommon.SetLayerRecursive(root, root.layer);
                 root.SetActive(false);
                 EditorUtility.SetDirty(root);

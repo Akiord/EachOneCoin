@@ -146,6 +146,11 @@ namespace EachOneCoin.Gameplay.Boot
                     target = wardrobeUi.ReturnFold;
                     side = 1;
                 }
+                else if (bootMenu.CurrentPage == BootMenuPage.Replay && bootMenu.Replay != null)
+                {
+                    target = bootMenu.Replay.ReturnFold;
+                    side = -1;
+                }
                 else if (bootMenu.CurrentPage == BootMenuPage.Codex && codexUi != null)
                 {
                     target = codexUi.ReturnFold;
@@ -174,7 +179,8 @@ namespace EachOneCoin.Gameplay.Boot
             if (bootMenu == null || !Application.isFocused
                 || (!mainVisible && (returnFold == null || !returnFold.isActiveAndEnabled))
                 || (returnSide > 0 && wardrobeUi.IsEditingName)
-                || (returnSide < 0 && codexUi.IsAchievementZoomOpen)
+                || (bootMenu.CurrentPage == BootMenuPage.Codex && codexUi != null && codexUi.IsAchievementZoomOpen)
+                || (bootMenu.CurrentPage == BootMenuPage.Replay && (bootMenu.Replay == null || bootMenu.Replay.IsDeleteConfirmOpen))
                 || IsTransitionLocked || HasActiveTransition || SceneTransitionOverlay.BlocksGameplay)
             {
                 ResetFoldHold(true);
@@ -208,8 +214,12 @@ namespace EachOneCoin.Gameplay.Boot
             else if (side == returnSide)
             {
                 // Use the same route as clicking the fold, including return to a LAN room.
-                if (side < 0) codexUi.Close();
-                else wardrobeUi.Close();
+                switch (bootMenu.CurrentPage)
+                {
+                    case BootMenuPage.Replay: bootMenu.Replay.Close(); break;
+                    case BootMenuPage.Codex: codexUi.Close(); break;
+                    case BootMenuPage.Wardrobe: wardrobeUi.Close(); break;
+                }
             }
         }
 

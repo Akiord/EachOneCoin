@@ -219,6 +219,21 @@ namespace EachOneCoin.Gameplay
             SetDeviceMode(true);
         }
 
+        public void StepDevice(int step)
+        {
+            // The input that completed a binding still belongs to capture until LateUpdate.
+            if (step == 0 || !isActiveAndEnabled || IsCapturing || suspendedEvents != null) return;
+            SwitchDevice();
+            var events = EventSystem.current;
+            if (events == null || paperRefs == null || !paperRefs.HasDualDeviceTabs) return;
+            var selected = events.currentSelectedGameObject;
+            var keyboard = paperRefs.KeyboardTabButton;
+            if (selected == keyboard.gameObject || selected == deviceButton.gameObject)
+                events.SetSelectedGameObject(gamepadMode ? deviceButton.gameObject : keyboard.gameObject);
+            else if (!GamepadNavigation.OnPage(gameObject, selected))
+                events.SetSelectedGameObject(bindingButtons[0].gameObject);
+        }
+
         private void SwitchDevice()
         {
             SetDeviceMode(!gamepadMode);

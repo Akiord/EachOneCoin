@@ -12,6 +12,25 @@ namespace EachOneCoin.Tests
     public class GameUIInputLifecycleTests
     {
 #if UNITY_EDITOR
+        private static void AssertSettingsTabInk(Transform strip, int selected)
+        {
+            var buttons = strip.GetComponentsInChildren<Button>();
+            for (int i = 0; i < buttons.Length; i++)
+            {
+                var button = buttons[i];
+                var rule = button.transform.Find("Underline").GetComponent<Image>();
+                var label = button.transform.Find("Label").GetComponent<Graphic>();
+                Assert.That(button.image.color.a, Is.Zero, button.name + " must stay transparent");
+                Assert.That(rule.enabled, Is.EqualTo(i == selected), button.name);
+                Assert.That(rule.raycastTarget || label.raycastTarget, Is.False);
+                Assert.That(rule.rectTransform.rect.size, Is.EqualTo(new Vector2(54f, 2f)));
+                if (i == selected)
+                    Assert.That(label.color, Is.EqualTo(rule.color));
+                else
+                    Assert.That(label.color.b - label.color.r, Is.LessThan(0.10f), "Inactive tab uses the ink color");
+            }
+        }
+
         [UnityTest]
         public IEnumerator Settings_TouchRaycastsHitEveryTabAndKeepTheCardContentVisible()
         {
@@ -42,46 +61,99 @@ namespace EachOneCoin.Tests
                     var strip = Get("SettingsTabs");
                     var hit = new System.Collections.Generic.List<RaycastResult>();
                     var controls = strip.GetComponentsInChildren<Button>();
+                    AssertSettingsTabInk(strip, 0);
                     var fit = strip.GetComponentInParent(Type.GetType("EachOneCoin.Gameplay.Boot.BootProportionalStageFitter, Assembly-CSharp", true));
                     Assert.That(fit, Is.Not.Null);
                     var stage = (RectTransform)fit.transform;
-                    Assert.That(stage.rect.width, Is.EqualTo(760).Within(1f));
-                    Assert.That(stage.rect.height, Is.EqualTo(510).Within(1f));
+                    Assert.That(stage.rect.size, Is.EqualTo(new Vector2(1600, 900)));
+                    var reference = UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/UI/Common/KeyboardBindingsPanel.prefab");
+                    var referenceRects = reference.GetComponentsInChildren<RectTransform>(true);
+                    var bindingsCard = Array.Find(referenceRects, rect => rect.name == "ModalCard");
+                    var device = Array.Find(referenceRects, rect => rect.name == "DeviceButton");
+                    Assert.That(strip.parent, Is.SameAs(Get("Header")));
+                    Assert.That(strip.GetSiblingIndex(), Is.EqualTo(strip.parent.childCount - 1));
                     Assert.That(controls.Length, Is.EqualTo(owner == "Boot" ? 4 : 3));
                     float firstHeight = 0f;
                     for (int i = 0; i < controls.Length; i++)
                     {
                         Canvas.ForceUpdateCanvases();
                         var target = (RectTransform)controls[i].transform;
-                        Assert.That(target.rect.height, Is.GreaterThanOrEqualTo(54f));
-                        Assert.That(target.rect.width, Is.GreaterThanOrEqualTo(110f));
-                        var point = RectTransformUtility.WorldToScreenPoint(null, target.TransformPoint(target.rect.center));
-                        var click = new PointerEventData(events) { position = point, pointerId = 0 };
-                        hit.Clear();
-                        raycaster.Raycast(click, hit);
-                        Assert.That(hit, Is.Not.Empty, owner + " " + target.name);
-                        var receiver = ExecuteEvents.GetEventHandler<IPointerClickHandler>(hit[0].gameObject);
-                        Assert.That(receiver, Is.SameAs(target.gameObject), owner + " " + target.name + " covered by " + hit[0].gameObject.name);
+                        Assert.That(card.rect.size, Is.EqualTo(bindingsCard.rect.size));
+                        Assert.That(target.rect.size, Is.EqualTo(device.rect.size));
+                        Assert.That(controls[i].image.raycastPadding, Is.EqualTo(new Vector4(-4, -7, -4, -7)));
+                        var local = target.rect;
+                        var click = new PointerEventData(events) { pointerId = 0 };
+                        GameObject Hit(Vector2 sample)
+                        {
+                            click.position = RectTransformUtility.WorldToScreenPoint(null, target.TransformPoint(sample));
+                            hit.Clear();
+                            raycaster.Raycast(click, hit);
+                            Assert.That(hit, Is.Not.Empty, owner + " " + target.name);
+                            return ExecuteEvents.GetEventHandler<IPointerClickHandler>(hit[0].gameObject);
+                        }
+                        Assert.That(Hit(new Vector2(local.xMin + 2f, local.yMax + 4f)), Is.SameAs(target.gameObject));
+                        Assert.That(Hit(new Vector2(local.xMax - 2f, local.yMin - 4f)), Is.SameAs(target.gameObject));
+                        var receiver = Hit(local.center);
+                        Assert.That(receiver, Is.SameAs(target.gameObject));
                         ExecuteEvents.Execute(receiver, click, ExecuteEvents.pointerClickHandler);
                         yield return null;
                         Assert.That(type.GetProperty("ActiveIndex").GetValue(tabs), Is.EqualTo(i));
+                        AssertSettingsTabInk(strip, i);
                         Assert.IsNull(events.currentSelectedGameObject);
                         Assert.That(Get("ShoulderHint").gameObject.activeSelf, Is.False);
                         if (i == 0) firstHeight = card.rect.height;
                         Assert.That(card.rect.height, Is.EqualTo(firstHeight).Within(0.5f), owner + " footer must stay still");
                         var bounds = RectTransformUtility.CalculateRelativeRectTransformBounds(card, strip);
-                        // The strip spans the exact width of the card. Rect.Contains excludes its maximum edge.
+                        Assert.That(bounds.max.x, Is.EqualTo(card.rect.xMax - 30f).Within(0.5f));
                         Assert.That(bounds.min.x, Is.GreaterThanOrEqualTo(card.rect.xMin - 0.5f), owner);
                         Assert.That(bounds.max.x, Is.LessThanOrEqualTo(card.rect.xMax + 0.5f), owner);
                         Assert.That(bounds.min.y, Is.GreaterThanOrEqualTo(card.rect.yMin - 0.5f), owner);
                         Assert.That(bounds.max.y, Is.LessThanOrEqualTo(card.rect.yMax + 0.5f), owner);
                         var root = Get("Body");
-                        Assert.That(root.GetChild(i).gameObject.activeSelf, Is.True);
+                        var content = root.GetChild(i);
+                        Assert.That(content.gameObject.activeSelf, Is.True);
+                        if (i == 0)
+                            Assert.That(((RectTransform)content.GetChild(0)).rect.width, Is.EqualTo(700).Within(0.5f));
+                        else
+                        {
+                            var grid = content.GetComponent<GridLayoutGroup>();
+                            Assert.That(grid.constraintCount, Is.EqualTo(2));
+                            Assert.That(grid.cellSize, Is.EqualTo(new Vector2(334, 42)));
+                            Assert.That(grid.spacing, Is.EqualTo(new Vector2(32, 6)));
+                            foreach (RectTransform row in content)
+                                if (row.gameObject.activeSelf) Assert.That(row.rect.size, Is.EqualTo(grid.cellSize));
+                        }
                         Assert.That(((RectTransform)root.GetChild(i)).rect.height, Is.LessThanOrEqualTo(root.rect.height + 0.5f));
                         Assert.That(Get("BackButton").gameObject.activeInHierarchy, Is.True);
                     }
                     UnityEngine.Object.DestroyImmediate(page);
                 }
+
+                var bindings = UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/UI/Common/KeyboardBindingsPanel.prefab");
+                var panel = UnityEngine.Object.Instantiate(bindings, holder.transform, false);
+                panel.SetActive(true);
+                var viewType = Type.GetType("EachOneCoin.Gameplay.KeyboardBindingsPanel, Assembly-CSharp", true);
+                var bindingsView = panel.GetComponent(viewType);
+                viewType.GetMethod("Open").Invoke(bindingsView, null);
+                yield return null;
+                var hits = new System.Collections.Generic.List<RaycastResult>();
+                foreach (var name in new[] { "DeviceButton", "KeyboardTabButton" })
+                {
+                    var button = Array.Find(panel.GetComponentsInChildren<Button>(), b => b.name == name);
+                    var rect = (RectTransform)button.transform;
+                    var pointer = new PointerEventData(events) { pointerId = 0 };
+                    foreach (var edge in new[] { -1, 1 })
+                    {
+                        pointer.position = RectTransformUtility.WorldToScreenPoint(null, rect.TransformPoint(new Vector2(0, edge * 20)));
+                        hits.Clear();
+                        raycaster.Raycast(pointer, hits);
+                        Assert.That(hits, Is.Not.Empty);
+                        Assert.That(ExecuteEvents.GetEventHandler<IPointerClickHandler>(hits[0].gameObject), Is.SameAs(button.gameObject));
+                    }
+                    ExecuteEvents.Execute(button.gameObject, pointer, ExecuteEvents.pointerClickHandler);
+                    Assert.That(button.transform.Find("Underline").GetComponent<Image>().enabled, Is.True);
+                }
+                UnityEngine.Object.DestroyImmediate(panel);
             }
             finally
             {
@@ -134,8 +206,10 @@ namespace EachOneCoin.Tests
                     Tick();
                     Assert.That(events.currentSelectedGameObject, Is.SameAs(At(0)));
                     Move(MoveDirection.Down, 1);
+                    var strip = Array.Find(controls, c => c.name == "AudioTab").transform.parent;
                     Assert.That(Step(1), Is.True);
                     Assert.That(Tab(), Is.EqualTo(1));
+                    AssertSettingsTabInk(strip, 1);
                     Tick();
                     Assert.That(events.currentSelectedGameObject, Is.SameAs(At(2)));
                     Assert.That(At(0).activeInHierarchy, Is.False, "Inactive tab must not own focus");
@@ -543,8 +617,33 @@ namespace EachOneCoin.Tests
                 var view = panel.GetComponentInChildren(type, true);
                 type.GetMethod("Open").Invoke(view, null);
                 const BindingFlags instance = BindingFlags.NonPublic | BindingFlags.Instance;
-                type.GetMethod("SetDeviceMode", instance).Invoke(view, new object[] { true });
                 var buttons = (Button[])type.GetField("bindingButtons", instance).GetValue(view);
+                Button Find(string name) => Array.Find(panel.GetComponentsInChildren<Button>(true), b => b.name == name);
+                var keyboard = Find("KeyboardTabButton");
+                var gamepad = Find("DeviceButton");
+                Assert.That(buttons[0].navigation.selectOnUp, Is.SameAs(keyboard));
+                Assert.That(keyboard.navigation.selectOnRight, Is.SameAs(gamepad));
+                Assert.That(gamepad.navigation.selectOnLeft, Is.SameAs(keyboard));
+                Assert.That(gamepad.navigation.selectOnDown, Is.SameAs(buttons[0]));
+                Assert.IsNotNull(panel.GetComponentInChildren(Type.GetType("GamepadFocusRing, Assembly-CSharp", true), true));
+                events.sendNavigationEvents = true;
+                events.SetSelectedGameObject(keyboard.gameObject);
+                void Step(int step) => type.GetMethod("StepDevice").Invoke(view, new object[] { step });
+                var keyboardLine = keyboard.transform.Find("Underline").GetComponent<Image>();
+                var gamepadLine = gamepad.transform.Find("Underline").GetComponent<Image>();
+                events.SetSelectedGameObject(gamepad.gameObject);
+                Assert.IsTrue(keyboardLine.enabled, "Focus alone must not activate a tab");
+                Assert.IsFalse(gamepadLine.enabled);
+                events.SetSelectedGameObject(keyboard.gameObject);
+                Step(1);
+                Assert.IsFalse(keyboardLine.enabled);
+                Assert.IsTrue(gamepadLine.enabled);
+                Assert.That(events.currentSelectedGameObject, Is.SameAs(gamepad.gameObject));
+                Step(-1);
+                Assert.That(events.currentSelectedGameObject, Is.SameAs(keyboard.gameObject));
+                events.SetSelectedGameObject(buttons[8].gameObject);
+                Step(1);
+                Assert.That(events.currentSelectedGameObject, Is.SameAs(buttons[0].gameObject));
                 Assert.That(buttons[5].gameObject.activeSelf, Is.False);
                 Assert.That(buttons[4].navigation.selectOnDown, Is.Not.SameAs(buttons[5]));
 
@@ -552,7 +651,11 @@ namespace EachOneCoin.Tests
                 buttons[0].onClick.Invoke();
                 Assert.That(type.GetProperty("IsCapturing").GetValue(view), Is.True);
                 Assert.That(events.sendNavigationEvents, Is.False);
+                Step(-1);
+                Assert.That(type.GetProperty("IsCapturing").GetValue(view), Is.True);
                 type.GetMethod("Back").Invoke(view, null);
+                Step(-1);
+                Assert.That(buttons[5].gameObject.activeSelf, Is.False, "Capture owns the release frame");
                 Assert.That(events.sendNavigationEvents, Is.False);
                 yield return null;
                 Assert.That(type.GetProperty("IsCapturing").GetValue(view), Is.False);

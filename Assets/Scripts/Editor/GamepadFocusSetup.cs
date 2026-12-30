@@ -40,18 +40,11 @@ namespace EachOneCoin.Editor
             Apply(root, Settings);
             var body = (RectTransform)BootSetupCommon.FindDeepChild(root.transform, "Body");
             var card = body.parent;
-            var title = card.Find("Header/Title").GetComponent<TMP_Text>();
             var header = card.Find("Header");
-            var strip = card.Find("SettingsTabs") as RectTransform;
-            if (strip == null)
-            {
-                strip = Layout(card, "SettingsTabs", false);
-                strip.SetSiblingIndex(body.GetSiblingIndex());
-                var layout = strip.GetComponent<HorizontalLayoutGroup>();
-                layout.padding = new RectOffset(28, 28, 12, 0);
-                layout.spacing = 8f;
-                layout.childForceExpandWidth = true;
-            }
+            var title = header.Find("Title").GetComponent<TMP_Text>();
+            var strip = (header.Find("SettingsTabs") ?? card.Find("SettingsTabs")) as RectTransform;
+            if (strip == null) strip = Layout(header, "SettingsTabs", false);
+            LayoutSettingsCard(body, strip);
 
             var hint = header.Find("ShoulderHint");
             if (hint == null)
@@ -75,11 +68,8 @@ namespace EachOneCoin.Editor
             {
                 string key = keys[i];
                 var content = body.Find(key + "Page") as RectTransform;
-                if (content == null)
-                {
-                    content = Layout(body, key + "Page", true);
-                    content.GetComponent<VerticalLayoutGroup>().spacing = body.GetComponent<VerticalLayoutGroup>().spacing;
-                }
+                if (content == null) content = Layout(body, key + "Page", true);
+                LayoutPage(content, i == 0);
                 for (int row = breaks[i]; row < breaks[i + 1]; row++)
                 {
                     var rowRoot = BootSetupCommon.FindDeepChild(body, Settings[row][0]);
@@ -88,20 +78,94 @@ namespace EachOneCoin.Editor
                     if (rowRoot.parent != content) rowRoot.SetParent(content, false);
                 }
                 content.gameObject.SetActive(i == 0);
-                var button = MakeTab(strip, key + "Tab", captions[i], title.font, i == 0);
-                tabs[i] = new SettingsTabsView.Tab
-                {
-                    button = button,
-                    label = button.GetComponentInChildren<TMP_Text>(true),
-                    content = content.gameObject
-                };
+                tabs[i] = MakeTab(strip, key + "Tab", captions[i], title.font, content.gameObject);
             }
-            // Reserve four rows so the footer stays in place as the shorter tabs open.
-            var size = body.GetComponent<LayoutElement>() ?? body.gameObject.AddComponent<LayoutElement>();
-            size.minHeight = 227;
+            foreach (var slider in body.GetComponentsInChildren<Slider>(true))
+            {
+                // The handle stretches vertically. A positive size delta intrudes on the next row.
+                slider.handleRect.sizeDelta = new Vector2(22, 0);
+                var track = slider.transform.Find("Background").GetComponent<Image>();
+                track.raycastTarget = true;
+                track.raycastPadding = new Vector4(0, -20, 0, -20);
+            }
+            foreach (var label in body.GetComponentsInChildren<TMP_Text>(true))
+            {
+                if (label.name == "RockerStateText" || label.GetComponentInParent<TMP_Dropdown>(true) != null)
+                    label.fontSize = 12.5f;
+                else if (label.name == "Label" && label.GetComponentInParent<Toggle>(true) != null)
+                    label.fontSize = 14;
+            }
             var view = root.GetComponent<SettingsTabsView>() ?? root.AddComponent<SettingsTabsView>();
-            view.Bind(tabs, hint.gameObject);
+            view.Bind(tabs, hint.gameObject, UiPaperKitCommon.InkMuted);
             UnityEditor.EditorUtility.SetDirty(view);
+        }
+
+        // Match the original bindings card. Header and footer stay fixed on short pages.
+        private static void LayoutSettingsCard(RectTransform body, RectTransform strip)
+        {
+            var card = (RectTransform)body.parent;
+            card.sizeDelta = new Vector2(760, 440);
+            card.Find("TopAccentStrip").GetComponent<Image>().color = UiPaperKitCommon.Cobalt;
+            card.GetComponent<VerticalLayoutGroup>().padding = new RectOffset(30, 30, 4, 0);
+            var header = card.Find("Header").GetComponent<HorizontalLayoutGroup>();
+            header.padding = new RectOffset(0, 0, 14, 12);
+            var title = header.transform.Find("Title").GetComponent<LayoutElement>();
+            title.minHeight = title.preferredHeight = 32;
+            strip.SetParent(header.transform, false);
+            strip.SetAsLastSibling();
+            var layout = strip.GetComponent<HorizontalLayoutGroup>();
+            layout.padding = new RectOffset();
+            layout.spacing = 10;
+            layout.childAlignment = TextAnchor.MiddleRight;
+            layout.childForceExpandWidth = false;
+            var footer = card.Find("Footer").GetComponent<HorizontalLayoutGroup>();
+            footer.padding = new RectOffset(0, 0, 21, 23);
+            var close = footer.transform.Find("BackButton").GetComponent<LayoutElement>();
+            close.minWidth = close.preferredWidth = 68;
+            close.minHeight = close.preferredHeight = 34;
+
+            var rows = body.GetComponent<VerticalLayoutGroup>();
+            rows.padding = new RectOffset(0, 0, 15, 15);
+            rows.spacing = 6;
+            var size = body.GetComponent<LayoutElement>() ?? body.gameObject.AddComponent<LayoutElement>();
+            size.minHeight = size.preferredHeight = 298;
+            foreach (var link in body.GetComponentsInChildren<Button>(true))
+            {
+                var secondary = link.transform.Find("SubLabel") as RectTransform;
+                if (secondary == null) continue;
+                var main = (RectTransform)link.transform.Find("Label");
+                main.offsetMin = new Vector2(4, 0);
+                main.offsetMax = new Vector2(-180, 0);
+                secondary.offsetMin = new Vector2(140, 0);
+                secondary.offsetMax = new Vector2(-4, 0);
+
+                var rule = link.transform.Find("RowDivider") ?? link.transform.Find("TopRule");
+                rule.name = "RowDivider";
+                rule.GetComponent<Image>().color = UiPaperKitCommon.InkRowDivider;
+                var rect = (RectTransform)rule;
+                rect.anchorMin = Vector2.zero;
+                rect.anchorMax = Vector2.right;
+                rect.pivot = new Vector2(0.5f, 0);
+                rect.offsetMin = Vector2.zero;
+                rect.offsetMax = Vector2.up;
+            }
+        }
+
+        private static void LayoutPage(RectTransform content, bool wide)
+        {
+            if (wide)
+            {
+                content.GetComponent<VerticalLayoutGroup>().spacing = 6;
+                return;
+            }
+            // A grid packs only visible rows, including platform-specific options.
+            var stack = content.GetComponent<VerticalLayoutGroup>();
+            if (stack != null) Object.DestroyImmediate(stack);
+            var grid = content.GetComponent<GridLayoutGroup>() ?? content.gameObject.AddComponent<GridLayoutGroup>();
+            grid.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
+            grid.constraintCount = 2;
+            grid.cellSize = new Vector2(334, 42);
+            grid.spacing = new Vector2(32, 6);
         }
 
         private static RectTransform Layout(Transform parent, string name, bool vertical)
@@ -118,27 +182,72 @@ namespace EachOneCoin.Editor
             return (RectTransform)obj.transform;
         }
 
-        private static Button MakeTab(RectTransform parent, string name, string caption, TMP_FontAsset font, bool selected)
+        private static SettingsTabsView.Tab MakeTab(RectTransform parent, string name, string caption,
+            TMP_FontAsset font, GameObject content)
         {
             var existing = parent.Find(name);
-            if (existing != null) return existing.GetComponent<Button>();
-            var obj = new GameObject(name, typeof(RectTransform), typeof(Image), typeof(Button), typeof(LayoutElement));
-            obj.transform.SetParent(parent, false);
+            var obj = existing != null ? existing.gameObject
+                : new GameObject(name, typeof(RectTransform), typeof(Image), typeof(Button), typeof(LayoutElement));
+            if (existing == null) obj.transform.SetParent(parent, false);
+
             var element = obj.GetComponent<LayoutElement>();
-            element.preferredWidth = 96;
-            element.preferredHeight = 38;
-            element.flexibleWidth = 1;
+            element.preferredWidth = 54;
+            element.preferredHeight = 30;
+            element.flexibleWidth = 0;
             var button = obj.GetComponent<Button>();
-            button.targetGraphic = obj.GetComponent<Image>();
-            button.image.color = selected ? UiPaperKitCommon.Cobalt : new Color32(54, 48, 36, 16);
-            // Shoulder input owns the tab strip, vertical moves stay in the page's focus scope.
+            var hit = obj.GetComponent<Image>();
+            hit.color = Color.clear;
+            hit.raycastPadding = new Vector4(-4, -7, -4, -7);
+            hit.raycastTarget = true;
+            button.targetGraphic = hit;
+            button.transition = Selectable.Transition.None;
+            // Shoulder input owns the strip; vertical moves stay in the content's focus scope.
             button.navigation = new Navigation { mode = Navigation.Mode.None };
-            var label = BootSetupCommon.CreateTmpChild(obj.transform, "Label", caption, font, 16f,
-                selected ? Color.white : UiPaperKitCommon.InkPrimary, TextAlignmentOptions.Center);
-            label.characterSpacing = 5f;
+
+            var label = button.GetComponentInChildren<TMP_Text>(true);
+            if (label == null)
+                label = BootSetupCommon.CreateTmpChild(obj.transform, "Label", caption, font, 14f,
+                    UiPaperKitCommon.InkSecondary, TextAlignmentOptions.Center);
+            label.text = caption;
+            label.fontSize = 14f;
+            label.characterSpacing = 8f;
             label.raycastTarget = false;
-            BootSetupCommon.StretchFull(label.rectTransform);
-            return button;
+            var line = obj.transform.Find("Underline");
+            var underline = line != null ? line.GetComponent<Image>()
+                : BootSetupCommon.CreateImageChild(obj.transform, "Underline", UiPaperKitCommon.Cobalt, null);
+            underline.color = UiPaperKitCommon.Cobalt;
+            underline.raycastTarget = false;
+
+            label.rectTransform.anchorMin = Vector2.zero;
+            label.rectTransform.anchorMax = Vector2.one;
+            label.rectTransform.offsetMin = new Vector2(0, 4);
+            label.rectTransform.offsetMax = Vector2.zero;
+            var rule = underline.rectTransform;
+            rule.anchorMin = Vector2.zero;
+            rule.anchorMax = Vector2.right;
+            rule.pivot = new Vector2(0.5f, 0);
+            rule.offsetMin = Vector2.zero;
+            rule.offsetMax = new Vector2(0, 2);
+            return new SettingsTabsView.Tab { button = button, label = label, underline = underline, content = content };
+        }
+
+        public static void ConfigureBindings(GameObject root)
+        {
+            Apply(root, new[]
+            {
+                new[] { "KeyboardTabButton", "DeviceButton" },
+                new[] { "Binding0", "Binding1" },
+                new[] { "Binding2", "Binding3" },
+                new[] { "Binding4", "Binding5" },
+                new[] { "Binding6", "Binding7" },
+                new[] { "Binding8" },
+                new[] { "ResetButton", "CloseButton" }
+            });
+            foreach (string name in new[] { "KeyboardTabButton", "DeviceButton" })
+            {
+                var tab = BootSetupCommon.FindDeepChild(root.transform, name).GetComponent<Button>();
+                tab.image.raycastPadding = new Vector4(-4, -7, -4, -7);
+            }
         }
 
         public static void ConfigureWardrobe(GameObject root) => Apply(root, Wardrobe);

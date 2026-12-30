@@ -72,6 +72,7 @@ namespace EachOneCoin.Gameplay.Replay
         private bool UsingGamepad => InputDeviceTracker.Instance != null && InputDeviceTracker.Instance.UsingGamepad;
         public GameObject Panel => panel;
         public bool IsOpen => panel != null && panel.activeSelf;
+        public BootCornerFoldView ReturnFold => paperRefs != null ? paperRefs.ReturnCornerFold : null;
         public bool IsDeleteConfirmOpen => deleteConfirmation != null && deleteConfirmation.activeSelf;
         public GameObject DeleteConfirmationPanel => deleteConfirmation;
 
@@ -145,8 +146,34 @@ namespace EachOneCoin.Gameplay.Replay
             if (ReplaySelection.ReturnToList) { ReplaySelection.ReturnToList = false; Open(); }
         }
 
-        private void PreviousPage() { page--; Refresh(); }
-        private void NextPage() { page++; Refresh(); }
+        private void PreviousPage() => ChangePage(-1);
+        private void NextPage() => ChangePage(1);
+
+        public void ChangePage(int step)
+        {
+            if (step == 0 || !IsOpen || IsDeleteConfirmOpen) return;
+            int target = page + Math.Sign(step);
+            if (target < 0 || target * PageSize >= paths.Length) return;
+
+            var events = UnityEngine.EventSystems.EventSystem.current;
+            var selected = events != null ? events.currentSelectedGameObject : null;
+            page = target;
+            Refresh();
+            if (events == null || !events.sendNavigationEvents || GamepadNavigation.OnPage(panel, selected)) return;
+
+            // The last page may have fewer rows, or the focused paging arrow may be disabled.
+            int last = Math.Min(PageSize, paths.Length - page * PageSize) - 1;
+            for (int i = last; i >= 0; i--)
+            {
+                var entry = GamepadNavigation.Eligible(rowPlayButtons[i]) ? rowPlayButtons[i] : rows[i];
+                if (!GamepadNavigation.Eligible(entry)) entry = favoriteButtons[i];
+                if (!GamepadNavigation.Eligible(entry)) entry = deleteButtons[i];
+                if (!GamepadNavigation.Eligible(entry)) continue;
+                events.SetSelectedGameObject(entry.gameObject);
+                return;
+            }
+            GamepadNavigation.EnsureFocus(panel, true);
+        }
 
         private void OpenFromMenuButton()
         {
