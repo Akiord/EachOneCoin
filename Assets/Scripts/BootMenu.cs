@@ -34,6 +34,7 @@ public class BootMenu : MonoBehaviour, IBootUiAudioService, IBootHistoryHost, IB
     private IBootTransitionHost transitionHost;
     private CodexUI codexUi;
     private PlayerHistorySettingsView historySettingsView;
+    private ResetSettingsView resetSettingsView;
     private GameObject paperBackdrop;
     [SerializeField] private EachOneCoin.Gameplay.Replay.ReplayBrowser replayBrowser;
     [SerializeField] private SinglePlayerMenuUI singlePlayerMenu;
@@ -94,6 +95,8 @@ public class BootMenu : MonoBehaviour, IBootUiAudioService, IBootHistoryHost, IB
         {
             historySettingsView = settingsPanel.GetComponent<PlayerHistorySettingsView>();
             if (historySettingsView != null) historySettingsView.Initialize(this);
+            resetSettingsView = settingsPanel.GetComponent<ResetSettingsView>();
+            if (resetSettingsView != null) resetSettingsView.Initialize(this);
         }
         if (keyboardBindingsButton != null) keyboardBindingsButton.onClick.AddListener(OpenKeyboardBindings);
         if (keyboardBindingsPanel != null) keyboardBindingsPanel.Closed += OnKeyboardBindingsClosed;
@@ -218,6 +221,7 @@ public class BootMenu : MonoBehaviour, IBootUiAudioService, IBootHistoryHost, IB
     }
     private GameObject GetActiveNavigationPanel()
     {
+        if (resetSettingsView != null && resetSettingsView.IsConfirmOpen) return resetSettingsView.ConfirmationPanel;
         if (historySettingsView != null && historySettingsView.IsConfirmOpen) return historySettingsView.ConfirmationPanel;
         if (navState.ActiveSettingsSubModal == BootSettingsSubModal.TouchLayout && touchLayoutPanel != null) return touchLayoutPanel.gameObject;
         if (navState.ActiveSettingsSubModal == BootSettingsSubModal.KeyboardBindings && keyboardBindingsPanel != null) return keyboardBindingsPanel.gameObject;
@@ -282,7 +286,11 @@ public class BootMenu : MonoBehaviour, IBootUiAudioService, IBootHistoryHost, IB
         if (Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.JoystickButton7) || Input.GetKeyDown(KeyCode.JoystickButton1))
         {
             if (GamepadDropdownFocus.HandleBack(settingsPanel)) return;
-            if (historySettingsView != null && historySettingsView.IsConfirmOpen)
+            if (resetSettingsView != null && resetSettingsView.IsConfirmOpen)
+            {
+                resetSettingsView.CancelConfirmation();
+            }
+            else if (historySettingsView != null && historySettingsView.IsConfirmOpen)
             {
                 historySettingsView.CancelConfirmation();
             }
@@ -509,6 +517,23 @@ public class BootMenu : MonoBehaviour, IBootUiAudioService, IBootHistoryHost, IB
         PlayerPrefs.SetInt("GameUI.ShowPrompts", visible ? 1 : 0);
         PlayerPrefs.Save();
         Refresh();
+    }
+    public void ResetSettings()
+    {
+        if (gameAudio != null)
+        {
+            gameAudio.SetVolume(0.7f);
+            gameAudio.SetMusicVolume(0.7f);
+        }
+        DisplaySettings.ResetToDefaults();
+        AimAssistSettings.Strength = AimAssistStrength.Medium;
+        TouchSettings.JoystickMode = TouchJoystickMode.Floating;
+        if (volumeSlider != null) volumeSlider.SetValueWithoutNotify(0.7f);
+        UpdateVolumeLabel(0.7f);
+        if (promptsToggle != null) promptsToggle.SetIsOnWithoutNotify(true);
+        if (joystickModeToggle != null) joystickModeToggle.SetIsOnWithoutNotify(true);
+        if (joystickModeLabel != null) joystickModeLabel.text = TouchSettings.JoystickModeLabel(TouchSettings.JoystickMode);
+        SetPromptsVisible(true);
     }
     public void OpenQuitConfirmation()
     {

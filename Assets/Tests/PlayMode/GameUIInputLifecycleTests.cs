@@ -23,7 +23,7 @@ namespace EachOneCoin.Tests
                 Assert.That(button.image.color.a, Is.Zero, button.name + " must stay transparent");
                 Assert.That(rule.enabled, Is.EqualTo(i == selected), button.name);
                 Assert.That(rule.raycastTarget || label.raycastTarget, Is.False);
-                Assert.That(rule.rectTransform.rect.size, Is.EqualTo(new Vector2(54f, 2f)));
+                Assert.That(rule.rectTransform.rect.size, Is.EqualTo(new Vector2(button.name == "AboutTab" ? 80f : 54f, 2f)));
                 if (i == selected)
                     Assert.That(label.color, Is.EqualTo(rule.color));
                 else
@@ -282,7 +282,7 @@ namespace EachOneCoin.Tests
                     Assert.That(events.currentSelectedGameObject, Is.SameAs(At(3)));
                     Move(MoveDirection.Down, 4);
                     Move(MoveDirection.Up, 3);
-                    int last = owner == "Boot" ? 3 : 2;
+                    int last = owner == "Boot" ? 4 : 2;
                     Assert.That(Step(1), Is.True);
                     Assert.That(Tab(), Is.EqualTo(2));
                     var opener = Array.Find(controls, c => c.name == "KeyboardBindingsButton");
@@ -294,7 +294,12 @@ namespace EachOneCoin.Tests
                     Tick();
                     Assert.That(Tab(), Is.EqualTo(2));
                     Assert.That(events.currentSelectedGameObject, Is.SameAs(opener.gameObject));
-                    if (owner == "Boot") Assert.That(Step(1), Is.True);
+                    if (owner == "Boot")
+                    {
+                        Assert.That(Step(1), Is.True);
+                        Assert.That(Tab(), Is.EqualTo(3));
+                        Assert.That(Step(1), Is.True);
+                    }
                     Assert.That(Tab(), Is.EqualTo(last));
                     Assert.That(Step(1), Is.True);
                     Assert.That(Tab(), Is.Zero);

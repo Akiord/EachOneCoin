@@ -19,6 +19,7 @@ namespace EachOneCoin.Editor
             new[] { "TouchLayoutButton" },
             new[] { "TutorialButton" },
             new[] { "ClearHistoryButton" },
+            new[] { "ResetSettingsButton" },
             new[] { "BackButton" }
         };
 
@@ -61,7 +62,7 @@ namespace EachOneCoin.Editor
 
             string[] keys = { "Audio", "Display", "Input", "Other" };
             string[] captions = { "声音", "显示", "操作", "其他" };
-            int[] breaks = { 0, 2, 5, 9, 11 }; // Last row is the shared Back button.
+            int[] breaks = { 0, 2, 5, 9, 12 }; // Last row is the shared Back button.
             int count = BootSetupCommon.FindDeepChild(body, Settings[9][0]) != null ? 4 : 3;
             var tabs = new SettingsTabsView.Tab[count];
             for (int i = 0; i < count; i++)
@@ -73,6 +74,7 @@ namespace EachOneCoin.Editor
                 for (int row = breaks[i]; row < breaks[i + 1]; row++)
                 {
                     var rowRoot = BootSetupCommon.FindDeepChild(body, Settings[row][0]);
+                    if (rowRoot == null && Settings[row][0] == "ResetSettingsButton") continue;
                     if (rowRoot == null) throw new System.InvalidOperationException("Missing settings row: " + Settings[row][0]);
                     while (rowRoot.parent != body && rowRoot.parent != content) rowRoot = rowRoot.parent;
                     if (rowRoot.parent != content) rowRoot.SetParent(content, false);
@@ -96,6 +98,14 @@ namespace EachOneCoin.Editor
                     label.fontSize = 14;
             }
             var view = root.GetComponent<SettingsTabsView>() ?? root.AddComponent<SettingsTabsView>();
+            var aboutPage = body.Find("AboutPage");
+            if (aboutPage != null)
+            {
+                System.Array.Resize(ref tabs, tabs.Length + 1);
+                tabs[tabs.Length - 1] = MakeTab(strip, "AboutTab", "关于我们", title.font, aboutPage.gameObject);
+                strip.Find("AboutTab").GetComponent<LayoutElement>().preferredWidth = 80;
+                tabs[tabs.Length - 1].label.characterSpacing = 2;
+            }
             view.Bind(tabs, hint.gameObject, UiPaperKitCommon.InkMuted);
             UnityEditor.EditorUtility.SetDirty(view);
         }

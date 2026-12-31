@@ -170,7 +170,7 @@ namespace EachOneCoin.Tests
                     "TutorialButton", "ClearHistoryButton", "BackButton"
                 };
                 var bodies = root.GetComponentsInChildren<RectTransform>(true).Single(t => t.name == "Body");
-                Assert.That(bodies.childCount, Is.EqualTo(owner == "Boot" ? 4 : 3));
+                Assert.That(bodies.childCount, Is.EqualTo(owner == "Boot" ? 5 : 3));
                 var path = new List<Selectable>();
                 void OpenGroup(int section, int from, int length)
                 {
@@ -213,6 +213,12 @@ namespace EachOneCoin.Tests
                 if (owner == "Boot")
                 {
                     OpenGroup(3, 9, 2);
+                    controls["ResetSettingsButton"].gameObject.SetActive(true);
+                    path.Insert(path.Count - 1, controls["ResetSettingsButton"]);
+                    Verify();
+                    OpenGroup(4, 0, 0);
+                    controls["AboutRepositoryButton"].gameObject.SetActive(true);
+                    path.Insert(0, controls["AboutRepositoryButton"]);
                     Verify();
                 }
             }

@@ -17,6 +17,8 @@ namespace EachOneCoin.Gameplay
         private static readonly int[] DesktopRates = { 30, 60, 90, 120, 144, 180 };
         private static readonly Vector2Int[] WebResolutions = { new Vector2Int(640, 360), new Vector2Int(960, 540), new Vector2Int(1280, 720), new Vector2Int(1920, 1080) };
         private static int webLastWidth, webLastHeight;
+        private static Vector2Int initialResolution;
+        private static bool initialFullScreen;
 
         public static bool IsMobile => Application.isMobilePlatform;
         public static bool IsWebGL => Application.platform == RuntimePlatform.WebGLPlayer;
@@ -40,6 +42,8 @@ namespace EachOneCoin.Gameplay
         private static void Initialize()
         {
             if (!IsMobile && !IsDesktop && !IsWebGL) return;
+            initialResolution = new Vector2Int(Screen.width, Screen.height);
+            initialFullScreen = Screen.fullScreen;
             ApplyFrameRate();
             if (IsWebGL)
             {
@@ -48,6 +52,21 @@ namespace EachOneCoin.Gameplay
                 ApplyWebRenderScale();
             }
             if (IsDesktop && (PlayerPrefs.HasKey(WidthKey) || PlayerPrefs.HasKey(FullScreenKey))) ApplyDisplay();
+        }
+
+        public static void ResetToDefaults()
+        {
+            PlayerPrefs.DeleteKey(FrameRateKey);
+            PlayerPrefs.DeleteKey(WidthKey);
+            PlayerPrefs.DeleteKey(HeightKey);
+            PlayerPrefs.DeleteKey(FullScreenKey);
+            PlayerPrefs.DeleteKey(WebResolutionKey);
+            PlayerPrefs.Save();
+            ApplyFrameRate();
+            if (IsWebGL) ApplyWebRenderScale();
+            else if (IsDesktop && initialResolution.x > 0 && initialResolution.y > 0)
+                Screen.SetResolution(initialResolution.x, initialResolution.y,
+                    initialFullScreen ? FullScreenMode.FullScreenWindow : FullScreenMode.Windowed);
         }
 
         private static void ApplyFrameRate()

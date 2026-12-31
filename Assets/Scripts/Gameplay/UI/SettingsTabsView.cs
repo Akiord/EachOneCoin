@@ -32,6 +32,7 @@ public sealed class SettingsTabsView : MonoBehaviour
     [SerializeField] private Color inactiveInk;
     private GamepadFocusScope scope;
     private PlayerHistorySettingsView history;
+    private ResetSettingsView resetSettings;
     private int index;
     public int ActiveIndex => index;
 
@@ -39,6 +40,7 @@ public sealed class SettingsTabsView : MonoBehaviour
     {
         scope = GetComponent<GamepadFocusScope>();
         history = GetComponent<PlayerHistorySettingsView>();
+        resetSettings = GetComponent<ResetSettingsView>();
         if (DisplaySettings.IsMobile || TouchSettings.TouchControlsAvailable) ApplyTouchLayout();
         for (int i = 0; i < tabs.Length; i++)
         {
@@ -106,7 +108,8 @@ public sealed class SettingsTabsView : MonoBehaviour
     }
 
     private bool Blocked => !isActiveAndEnabled || GamepadDropdownFocus.Owns(gameObject)
-        || (history != null && history.IsConfirmOpen);
+        || (history != null && history.IsConfirmOpen)
+        || (resetSettings != null && resetSettings.IsConfirmOpen);
 
     public bool ChangeTab(int direction)
     {

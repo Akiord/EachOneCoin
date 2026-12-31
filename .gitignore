@@ -1,5 +1,14 @@
 # Local-only private documents (never commit)
 /Docs/Local/
+/local/
+/AGENTS.local.md
+
+# Android signing credentials
+*.keystore
+*.jks
+*.p12
+*.pfx
+keystore.properties
 
 # Unity .gitignore Template
 # Source: https://github.com/github/gitignore/blob/main/Unity.gitignore
